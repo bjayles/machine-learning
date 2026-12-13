@@ -12,6 +12,7 @@ Subcommands (all but `ingest` are pipeline stages, run by `dvc repro`, see dvc.y
     backtest  Backtest the model on both periods (see backtest.py).
     evaluate  Score both backtests and check the good-enough threshold (see evaluate.py).
     train     Fit the model to ship on the latest complete months (see train.py).
+    log       Log the run to MLflow and write its receipt (see tracking.py).
 
 Settings (the model's, the baseline's, the backtest's) come from params.yaml.
 
@@ -20,7 +21,9 @@ Run `uv run hdb-resale --help` (or `... ingest --help`) to list them and their o
 
 import argparse
 import json
+import os
 import pickle
+import subprocess
 from pathlib import Path
 
 import pandas as pd
@@ -37,6 +40,8 @@ from hdb_resale.train import train
 CLEANED = Path("data/interim/resale.parquet")
 MODEL_PREDICTIONS = Path("data/predictions/model.parquet")
 BASELINE_PREDICTIONS = Path("data/predictions/baseline.parquet")
+SNAPSHOT = Path("data/raw/resale.csv.dvc")
+RECEIPT = Path("metrics/mlflow_run.json")
 
 
 def main() -> None:
@@ -80,6 +85,7 @@ def main() -> None:
         ("backtest", "Backtest the model on both periods."),
         ("evaluate", "Score both backtests and check the good-enough threshold."),
         ("train", "Fit the model to ship on the latest complete months."),
+        ("log", "Log the run to MLflow and write its receipt."),
     ]:
         stage_parser = subcommands.add_parser(name, help=help_text)
         stage_parser.add_argument(
@@ -140,6 +146,52 @@ def main() -> None:
         print(
             f"Saved the model, trained up to {model.latest_month_}, to models/model.pkl"
         )
+
+    if args.command == "log":
+        _log(yaml.safe_load(args.params.read_text()))
+
+
+def _log(params: dict) -> None:
+    """Log the run to MLflow, then write the receipt dvc.yaml declares as output."""
+    # Imported here: only this stage needs MLflow (half a second to import)
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    from hdb_resale.tracking import TRACKING_URI, log_run
+
+    run_id = log_run(
+        params=params,
+        summary=json.loads(Path("metrics/summary.json").read_text()),
+        windows=pd.read_csv("metrics/windows.csv"),
+        artifacts=[
+            Path("models/model.pkl"),
+            Path("metrics/summary.json"),
+            Path("metrics/windows.csv"),
+        ],
+        tags=_context(),
+        # MLflow's standard setting wins, so a server needs no code change (ADR-0007)
+        tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", TRACKING_URI),
+    )
+    RECEIPT.write_text(json.dumps({"mlflow_run_id": run_id}, indent=2) + "\n")
+    print(f"Logged MLflow run {run_id}; receipt in {RECEIPT}")
+
+
+def _context() -> dict[str, str]:
+    """Where the run came from: the git commit, local changes, the snapshot's hash."""
+
+    def git(*command: str) -> str:
+        return subprocess.run(
+            ["git", *command], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    # Changes DVC makes during the run (dvc.lock, outputs) aren't local edits
+    edits = git(
+        "status", "--porcelain", "--", ".", ":!dvc.lock", ":!metrics", ":!models"
+    )
+    snapshot = yaml.safe_load(SNAPSHOT.read_text())["outs"][0]["md5"]
+    return {
+        "git.commit": git("rev-parse", "HEAD"),
+        "git.uncommitted_changes": str(bool(edits)),
+        "data.snapshot_md5": snapshot,
+    }
 
 
 def _save_parquet(predictions: pd.DataFrame, path: Path) -> None:

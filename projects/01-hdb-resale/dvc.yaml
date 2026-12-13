@@ -2,8 +2,9 @@
 # changed since dvc.lock, then what depends on its outputs. `uv run dvc dag` shows
 # the graph. It starts from the DVC-tracked raw snapshot: ingestion stays outside.
 #
-# Storage: the model is pushed to the DVC remote; outputs a rerun rebuilds exactly
-# (checked by hash) are not (push: false); metrics go to git (cache: false).
+# Storage: the model and the MLflow receipt are pushed to the DVC remote; outputs a
+# rerun rebuilds exactly (checked by hash) are not (push: false); metrics go to git
+# (cache: false).
 
 stages:
   clean:
@@ -74,3 +75,21 @@ stages:
       - model
     outs:
       - models/model.pkl
+
+  # Last: records the run in MLflow (project ADR-0007). Its receipt (the MLflow run
+  # ID) is a cached output, so returning to settings already run restores the old
+  # receipt instead of logging a duplicate. Needs an AWS login: files go to S3.
+  log:
+    cmd: hdb-resale log
+    deps:
+      - metrics/summary.json
+      - metrics/windows.csv
+      - models/model.pkl
+      - src/hdb_resale/cli.py
+      - src/hdb_resale/tracking.py
+    params:
+      - model
+      - baseline
+      - backtest
+    outs:
+      - metrics/mlflow_run.json

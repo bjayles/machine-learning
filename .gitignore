@@ -219,3 +219,6 @@ __marimo__/
 
 # macOS
 .DS_Store
+
+# MLflow run records (project ADR-0007): local, never committed
+mlflow.db

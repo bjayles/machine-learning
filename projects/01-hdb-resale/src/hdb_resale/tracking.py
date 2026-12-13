@@ -1,0 +1,95 @@
+"""Log one pipeline run to MLflow: its settings, scores, files and context.
+
+The `log` stage calls `log_run()` last, once `evaluate` and `train` are done (see
+dvc.yaml). Where runs go is decided in project ADR-0007: a local SQLite file for the
+run records, the project's S3 prefix for the files. The standard MLFLOW_TRACKING_URI
+setting overrides the first, so moving to a server later changes no code.
+"""
+
+from pathlib import Path
+
+import mlflow
+import pandas as pd
+from mlflow.tracking import MlflowClient
+
+EXPERIMENT = "hdb-resale"
+TRACKING_URI = "sqlite:///mlflow.db"
+ARTIFACT_LOCATION = "s3://bjayles-machine-learning/hdb-resale/mlflow"
+
+
+def log_run(
+    *,
+    params: dict,
+    summary: dict,
+    windows: pd.DataFrame,
+    artifacts: list[Path],
+    tags: dict[str, str],
+    tracking_uri: str = TRACKING_URI,
+    artifact_location: str = ARTIFACT_LOCATION,
+) -> str:
+    """Log one run to the project's experiment and return its run ID.
+
+    Args:
+        params: The settings, as in params.yaml (one dict per section).
+        summary: Average scores per estimator and period, plus the good-enough
+            checks, as written by `evaluate()` to metrics/summary.json.
+        windows: Scores per backtest window, as in metrics/windows.csv: one row per
+            estimator, period and window, in month order.
+        artifacts: Files to attach to the run (the model, the metrics files).
+        tags: Context, such as the git commit and the snapshot's hash.
+        tracking_uri: Where the run records go.
+        artifact_location: Where the experiment's files go (used when the
+            experiment is first created).
+    """
+    client = MlflowClient(tracking_uri)
+    # The experiment is created once; its file location is fixed from then on
+    experiment = client.get_experiment_by_name(EXPERIMENT)
+    experiment_id = (
+        experiment.experiment_id
+        if experiment
+        else client.create_experiment(EXPERIMENT, artifact_location=artifact_location)
+    )
+
+    mlflow.set_tracking_uri(tracking_uri)
+    with mlflow.start_run(experiment_id=experiment_id) as run:
+        mlflow.set_tags(tags)
+        # Settings, named by params.yaml section, such as model.train_months
+        mlflow.log_params(
+            {
+                f"{section}.{name}": value
+                for section, values in params.items()
+                for name, value in values.items()
+            }
+        )
+        mlflow.log_metrics(_summary_metrics(summary))
+        _log_windows(windows)
+        for path in artifacts:
+            mlflow.log_artifact(str(path))
+    return run.info.run_id
+
+
+def _summary_metrics(summary: dict) -> dict[str, float]:
+    """Flatten the summary: "model.test.log_mae", and "good_enough.all" as 1 or 0."""
+    checks = summary["good_enough"]
+    metrics = {f"good_enough.{name}": float(passed) for name, passed in checks.items()}
+    for estimator, periods in summary.items():
+        if estimator == "good_enough":
+            continue
+        for period, scores in periods.items():
+            for metric, value in scores.items():
+                metrics[f"{estimator}.{period}.{metric}"] = value
+    return metrics
+
+
+def _log_windows(windows: pd.DataFrame) -> None:
+    """Log each period's scores per backtest window as steps 1, 2, ... (a curve)."""
+    scores = windows.columns.drop(["estimator", "period", "month"])
+    for (estimator, period), rows in windows.groupby(["estimator", "period"]):
+        for step, row in enumerate(rows.sort_values("month").itertuples(), start=1):
+            mlflow.log_metrics(
+                {
+                    f"window.{estimator}.{period}.{metric}": float(getattr(row, metric))
+                    for metric in scores
+                },
+                step=step,
+            )
