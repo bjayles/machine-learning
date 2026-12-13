@@ -240,15 +240,15 @@ flowchart LR
     api(["data.gov.sg<br/>(online)"]) -. "manual download" .-> raw[("raw snapshot")]
     raw --> clean
     clean --> cleaned[("clean table")]
-    cleaned --> baseline & backtest & train
-    baseline --> bpred[("baseline<br/>predictions")]
-    backtest --> mpred[("model<br/>predictions")]
+    cleaned --> bbase & bmodel & train
+    bbase["backtest-baseline"] --> bpred[("baseline<br/>predictions")]
+    bmodel["backtest-model"] --> mpred[("model<br/>predictions")]
     bpred & mpred --> evaluate
     evaluate --> metrics[("metrics<br/>(scores)")]
     train["train<br/>(once validated)"] --> model[("trained model")]
     metrics & model --> log
     log --> mlflow[("MLflow runs")]
-    params[/"params.yaml"/] -.-> baseline & backtest & train & log
+    params[/"params.yaml"/] -.-> bbase & bmodel & train & log
     model ~~~ evaluate
 ```
 
@@ -260,8 +260,8 @@ with the settings chosen on the validation scores.
 | Stage | What it does |
 |---|---|
 | `clean` | Types and checks the snapshot (rules from the [EDA notebook](notebooks/01-eda.ipynb), Pandera data contracts in `schemas.py`): any missing value, unknown format or changed column stops the pipeline. |
-| `baseline` | Backtests the reference baseline, the median price of the last 6 months' sales of the same town and flat type, on the validation and test periods. |
-| `backtest` | Backtests the model on the same windows: a hedonic regression, which explains the log price by the flat's characteristics (location down to the block, floor area, flat type and model, storey, remaining lease) plus a price level per month. |
+| `backtest-baseline` | Backtests the reference baseline, the median price of the last 6 months' sales of the same town and flat type, on the validation and test periods. |
+| `backtest-model` | Backtests the model on the same windows: a hedonic regression, which explains the log price by the flat's characteristics (location down to the block, floor area, flat type and model, storey, remaining lease) plus a price level per month. |
 | `evaluate` | Scores both per backtest window and period ([metrics](#evaluation): log-space MAE, median and 90th-percentile % error, bias), and checks on the test period that the model is ["good enough"](#evaluation): log-space MAE at most half the baseline's and at most 0.05, 9 in 10 estimates within 10%, bias within ±1%. |
 | `train` | Fits the model to ship once, on the latest complete months. |
 | `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the model and the metrics files, and where the run came from (git commit, snapshot hash). |

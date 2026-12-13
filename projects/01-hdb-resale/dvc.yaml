@@ -18,8 +18,8 @@ stages:
       - data/interim/resale.parquet:
           push: false
 
-  baseline:
-    cmd: hdb-resale baseline
+  backtest-baseline:
+    cmd: hdb-resale backtest-baseline
     deps:
       - data/interim/resale.parquet
       - src/hdb_resale/cli.py
@@ -33,8 +33,8 @@ stages:
       - data/predictions/baseline.parquet:
           push: false
 
-  backtest:
-    cmd: hdb-resale backtest
+  backtest-model:
+    cmd: hdb-resale backtest-model
     deps:
       - data/interim/resale.parquet
       - src/hdb_resale/cli.py

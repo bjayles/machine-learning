@@ -2,7 +2,7 @@
 # Chosen on the validation period (notebooks 02-04); each stage reruns only when
 # the sections it lists change.
 
-model:                # HedonicRegression, read by `backtest` and `train`
+model:                # HedonicRegression, read by `backtest-model` and `train`
   location: block     # town < street < block (notebook 04)
   lease: bands        # 5-year bands of remaining lease (notebook 03)
   train_months: 24    # sliding window: the 24 months before each test month
