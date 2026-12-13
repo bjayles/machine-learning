@@ -40,6 +40,7 @@ from hdb_resale.train import train
 CLEANED = Path("data/interim/resale.parquet")
 MODEL_PREDICTIONS = Path("data/predictions/model.parquet")
 BASELINE_PREDICTIONS = Path("data/predictions/baseline.parquet")
+RAW = "data/raw/resale.csv"
 SNAPSHOT = Path("data/raw/resale.csv.dvc")
 RECEIPT = Path("metrics/mlflow_run.json")
 
@@ -155,10 +156,22 @@ def _log(params: dict) -> None:
     """Log the run to MLflow, then write the receipt dvc.yaml declares as output."""
     # Imported here: only this stage needs MLflow (half a second to import)
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
-    from hdb_resale.tracking import TRACKING_URI, log_run, uncommitted_patch
+    from hdb_resale.tracking import (
+        TRACKING_URI,
+        log_run,
+        snapshot_tags,
+        uncommitted_patch,
+    )
 
     # Changes DVC makes during the run (dvc.lock, outputs) aren't local edits
     patch = uncommitted_patch(Path("."), exclude=["dvc.lock", "metrics", "models"])
+    snapshot = snapshot_tags(
+        yaml.safe_load(Path("dvc.lock").read_text()),
+        yaml.safe_load(SNAPSHOT.read_text()),
+        RAW,
+    )
+    if snapshot["data.snapshot_recorded"] == "False":
+        print(f"Warning: {RAW} isn't recorded by DVC: run `dvc add {RAW}` and push")
     run_id = log_run(
         params=params,
         summary=json.loads(Path("metrics/summary.json").read_text()),
@@ -168,7 +181,7 @@ def _log(params: dict) -> None:
             Path("metrics/summary.json"),
             Path("metrics/windows.csv"),
         ],
-        tags=_context(patch),
+        tags=_context(patch, snapshot),
         patch=patch,
         # MLflow's standard setting wins, so a server needs no code change (ADR-0007)
         tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", TRACKING_URI),
@@ -177,17 +190,16 @@ def _log(params: dict) -> None:
     print(f"Logged MLflow run {run_id}; receipt in {RECEIPT}")
 
 
-def _context(patch: str) -> dict[str, str]:
+def _context(patch: str, snapshot: dict[str, str]) -> dict[str, str]:
     """Where the run came from: the git commit, local changes, the snapshot's hash."""
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
-    snapshot = yaml.safe_load(SNAPSHOT.read_text())["outs"][0]["md5"]
     return {
         "git.commit": commit,
         # When True, the run's uncommitted.patch holds the changes
         "git.uncommitted_changes": str(bool(patch)),
-        "data.snapshot_md5": snapshot,
+        **snapshot,
     }
 
 

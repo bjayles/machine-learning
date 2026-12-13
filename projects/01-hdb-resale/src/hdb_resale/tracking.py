@@ -132,3 +132,25 @@ def _log_windows(windows: pd.DataFrame) -> None:
                 },
                 step=step,
             )
+
+
+def snapshot_tags(lock: dict, recorded: dict, raw: str) -> dict[str, str]:
+    """Tag the raw snapshot the pipeline used, and whether DVC has it recorded.
+
+    The hash comes from dvc.lock, which `dvc repro` updates after each stage, so it
+    is the file `clean` actually read. When it differs from the hash in the
+    snapshot's .dvc file, the snapshot was downloaded but never `dvc add`-ed: it is
+    on no remote, and the run can't be rebuilt elsewhere.
+
+    Args:
+        lock: dvc.lock, parsed.
+        recorded: The snapshot's .dvc file (as written by `dvc add`), parsed.
+        raw: The snapshot's path, as dvc.lock lists it.
+    """
+    used = next(
+        dep["md5"] for dep in lock["stages"]["clean"]["deps"] if dep["path"] == raw
+    )
+    return {
+        "data.snapshot_md5": used,
+        "data.snapshot_recorded": str(used == recorded["outs"][0]["md5"]),
+    }

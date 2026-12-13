@@ -7,7 +7,7 @@ import pytest
 from mlflow.tracking import MlflowClient
 
 from hdb_resale.evaluate import evaluate
-from hdb_resale.tracking import log_run, uncommitted_patch
+from hdb_resale.tracking import log_run, snapshot_tags, uncommitted_patch
 
 
 def periods_predictions(over: float) -> pd.DataFrame:
@@ -137,3 +137,26 @@ def test_uncommitted_patch_rebuilds_the_working_folder_on_the_commit(repo):
 
     assert (repo / "model.py").read_text() == "months = 36\n"
     assert (repo / "features.py").read_text() == "new = True\n"
+
+
+def lock_with_snapshot(md5: str) -> dict:
+    """A dvc.lock whose clean stage read a raw snapshot with this hash."""
+    deps = [{"path": "src/cli.py", "md5": "c0de"}, {"path": "raw.csv", "md5": md5}]
+    return {"stages": {"clean": {"deps": deps}}}
+
+
+def test_snapshot_tags_report_the_hash_the_pipeline_used():
+    tags = snapshot_tags(
+        lock_with_snapshot("aaa"), {"outs": [{"md5": "aaa"}]}, "raw.csv"
+    )
+
+    assert tags == {"data.snapshot_md5": "aaa", "data.snapshot_recorded": "True"}
+
+
+def test_snapshot_tags_flag_a_snapshot_dvc_has_not_recorded():
+    # A new download, read by the pipeline, but the .dvc file still names the old one
+    tags = snapshot_tags(
+        lock_with_snapshot("new"), {"outs": [{"md5": "old"}]}, "raw.csv"
+    )
+
+    assert tags == {"data.snapshot_md5": "new", "data.snapshot_recorded": "False"}
