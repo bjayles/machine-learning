@@ -249,6 +249,7 @@ flowchart LR
     metrics & model --> log
     log --> mlflow[("MLflow runs")]
     params[/"params.yaml"/] -.-> baseline & backtest & train & log
+    model ~~~ evaluate
 ```
 
 Boxes: the stages. Cylinders: the data they read and write. Solid arrows: data
