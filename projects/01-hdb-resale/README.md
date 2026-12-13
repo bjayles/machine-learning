@@ -245,12 +245,10 @@ flowchart LR
     backtest --> mpred[("model<br/>predictions")]
     bpred & mpred --> evaluate
     evaluate --> metrics[("metrics<br/>(scores)")]
-    train --> model[("trained model")]
+    train["train<br/>(once validated)"] --> model[("trained model")]
     metrics & model --> log
     log --> mlflow[("MLflow runs")]
-    params[/"params.yaml"/] -.-> baseline & backtest & log
-    params -. "once<br/>validated" .-> train
-    raw ~~~ params
+    params[/"params.yaml"/] -.-> baseline & backtest & train & log
 ```
 
 Boxes: the stages. Cylinders: the data they read and write. Solid arrows: data
