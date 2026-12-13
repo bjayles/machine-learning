@@ -7,6 +7,34 @@
 - Two real data problems fixed before modeling (target censoring, a leverage point from extreme `AveRooms`/`AveBedrms` ratios): worst single error dropped from +9.88 to +3.66.
 - Regularization added nothing (Ridge/Lasso/ElasticNet ≈ plain fit): genuine underfitting, not overfitting, confirmed by training error (0.2513) matching test error (0.2539).
 
+## How the model was reached
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TD
+    naive["<b>Naive baseline</b>: predict the mean<br/>the floor every model must beat"]
+    lin["<b>Linear regression</b> on all raw features<br/>errors much tighter, but a worst miss of +9.88"]
+    fix["<b>Data fixes</b>: drop capped rows, log of the room ratios<br/>worst miss down to +3.66"]
+    metric["<b>Metric</b>: residuals are Student-t (AIC 2373 vs 2594 for Normal)<br/>MAE in log space, not RMSE"]
+    reg["<b>Ridge / Lasso / ElasticNet</b>: penalise large coefficients<br/>dropped: no gain, the model isn't overfitting"]
+    under["<b>Diagnosis</b>: training error = test error (0.251 vs 0.254)<br/>underfitting: linear has hit its ceiling"]
+    tree["<b>Decision tree</b>, depth 10: fits each region differently<br/>MAE 0.199"]
+    gb["<b>Gradient Boosting</b>: MAE 0.162<br/>dropped: Random Forest slightly better"]
+    rf["<b>Random Forest</b>: MAE 0.156<br/>39% below linear, 66% below naive"]
+
+    naive --> lin --> fix --> metric
+    metric -.-> reg
+    metric --> under --> tree
+    tree -.-> gb
+    tree --> rf
+
+    classDef dropped stroke-dasharray: 5 5
+    class reg,gb dropped
+```
+
+Solid boxes: the path kept; MAE in log space on the held-out test set.
+Dashed boxes: options tried and dropped, and why.
+
 ## Key decisions
 
 1. **Metric and model family, from one finding.** Residuals fit a Student-t distribution far better than Normal (AIC 2373 vs. 2594), meaning some neighborhoods are inherently harder to price than others, not uniform noise. That justified MAE in log space over RMSE, and later, once linear regression hit a hard ceiling, a decision tree specifically: a model built to fit different regions differently, not just the next technique on the list.
