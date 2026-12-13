@@ -144,7 +144,7 @@ flowchart LR
     code["<b>hdb_resale package</b><br/>code + tests · steps 1–4"]
     pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train · steps 2–3"]
     model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
-    mlflow[("<b>MLflow runs</b><br/>every run compared · step 3")]
+    mlflow[("<b>MLflow runs</b><br/>settings, scores, model · step 3")]
     ci["<b>CI</b> on every PR<br/>tests + quality gate · step 5"]
     api["<b>FastAPI + demo</b><br/>estimate + price range · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
@@ -152,7 +152,7 @@ flowchart LR
 
     src -- "ingest" --> snap --> pipe
     code --> pipe
-    pipe --> model & mlflow
+    pipe --> model --> mlflow
     code & pipe -.-> ci
     model -.-> api -.-> buyer
     src -. "new sales" .-> mon
@@ -250,6 +250,7 @@ flowchart LR
     log --> mlflow[("MLflow runs")]
     params[/"params.yaml"/] -.-> baseline & backtest & log
     params -. "once<br/>validated" .-> train
+    raw ~~~ params
 ```
 
 Boxes: the stages. Cylinders: the data they read and write. Solid arrows: data
