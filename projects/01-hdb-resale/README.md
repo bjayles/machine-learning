@@ -1,7 +1,8 @@
 # HDB Resale Price Estimator
 
-**Status:** step 3 (DVC pipeline + MLflow tracking) in progress: the
-pipeline is in place, MLflow tracking comes next. The current model, a
+**Status:** step 3 (DVC pipeline + MLflow tracking) done: one command
+rebuilds everything from the data snapshot, and every run is logged to
+MLflow. Step 4 (packaging + tests) is next. The current model, a
 hedonic regression with block-level location, is within 3.1% of the resale
 price for half of the test sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
@@ -155,7 +156,10 @@ fingerprint of the file.
 ## Running the pipeline
 
 ```bash
+aws sso login --profile bjayles-workloads-admin
+export AWS_PROFILE=bjayles-workloads-admin  # the last stage uploads to S3 (MLflow)
 uv run dvc repro                            # rerun what changed since the last run
+uv run dvc push                             # send the model and the MLflow receipt to S3
 uv run dvc metrics show                     # the latest scores
 uv run dvc dag                              # the stages, in the terminal
 uv run pytest                               # the tests
@@ -166,13 +170,15 @@ flowchart LR
     api(["HDB resale data<br/>data.gov.sg (online)"]) -. "manual: hdb-resale ingest<br/>+ dvc add" .-> raw[("data/raw/resale.csv<br/>snapshot")]
     raw --> clean
     clean --> cleaned[("data/interim/<br/>resale.parquet")]
-    params[/"params.yaml"/] -. "settings" .-> baseline & backtest & train
+    params[/"params.yaml"/] -. "settings" .-> baseline & backtest & train & log
     cleaned --> baseline & backtest & train
     baseline --> bpred[("data/predictions/<br/>baseline.parquet")]
     backtest --> mpred[("data/predictions/<br/>model.parquet")]
     bpred & mpred --> evaluate
     evaluate --> metrics["metrics/summary.json<br/>metrics/windows.csv"]
     train --> model[("models/model.pkl")]
+    metrics & model --> log
+    log --> mlflow[("MLflow<br/>mlflow.db + S3")]
 ```
 
 Solid arrows: data that `dvc repro` passes from stage to stage. Dashed arrows:
@@ -185,6 +191,7 @@ the manual download, outside the pipeline, and the settings each stage reads.
 | `backtest` | Backtests the model on the same windows. |
 | `evaluate` | Scores both per backtest window and period, and checks the "good enough" threshold on the test period. |
 | `train` | Fits the model to ship once, on the latest complete months. |
+| `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the model and the metrics files, and where the run came from (git commit, snapshot hash). |
 
 Settings are chosen on the **validation period** and reported on the **test
 period**: every run scores both, so choosing never looks at the test months.
@@ -199,6 +206,27 @@ depends on their outputs.
 data outputs are not, since a rerun rebuilds them byte for byte (checked by
 their hashes); the metrics are small text files, committed to git so every
 change to them shows in a diff.
+
+### Tracking runs with MLflow
+
+`dvc.lock` records how the current outputs were made; MLflow keeps every run,
+including those never committed, so runs can be compared side by side. Run
+records go to a local SQLite file, `mlflow.db` (not in git), and each run's files
+to S3 ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)). To browse
+them:
+
+```bash
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 8080
+```
+
+then open http://127.0.0.1:8080 and choose "Model training". Each backtest
+window's scores are logged as steps 1 to 12 (`window.model.test.log_mae`, etc.),
+so the Runs page's chart view plots one curve per run.
+
+The `log` stage writes a receipt, `metrics/mlflow_run.json` (the MLflow run ID),
+as a DVC-cached output: returning to settings already run restores that run's
+receipt instead of logging a duplicate. The cache is local, so a fresh clone
+logs such runs again.
 
 ## Data licence and attribution
 
