@@ -264,7 +264,7 @@ with the settings chosen on the validation scores.
 | `backtest-model` | Backtests the model on the same windows: a hedonic regression, which explains the log price by the flat's characteristics (location down to the block, floor area, flat type and model, storey, remaining lease) plus a price level per month. |
 | `evaluate` | Scores both per backtest window and period ([metrics](#evaluation): log-space MAE, median and 90th-percentile % error, bias), and checks on the test period that the model is ["good enough"](#evaluation): log-space MAE at most half the baseline's and at most 0.05, 9 in 10 estimates within 10%, bias within ±1%. |
 | `train` | Fits the model to ship once, on the latest complete months. |
-| `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the model and the metrics files, and where the run came from (git commit, snapshot hash). |
+| `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the model and the metrics files, and where the run came from (git commit, snapshot hash, and any uncommitted changes as a patch, so every run can be rebuilt). |
 
 Settings are chosen on the **validation period** and reported on the **test
 period**: every run scores both, so choosing never looks at the test months.

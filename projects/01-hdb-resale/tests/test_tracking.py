@@ -1,11 +1,13 @@
 """Tests for logging a pipeline run to MLflow (project ADR-0007)."""
 
+import subprocess
+
 import pandas as pd
 import pytest
 from mlflow.tracking import MlflowClient
 
 from hdb_resale.evaluate import evaluate
-from hdb_resale.tracking import log_run
+from hdb_resale.tracking import log_run, uncommitted_patch
 
 
 def periods_predictions(over: float) -> pd.DataFrame:
@@ -37,6 +39,7 @@ def logged(tmp_path):
         windows=windows,
         artifacts=[model],
         tags={"git.commit": "abc123"},
+        patch="a patch",
         tracking_uri=tracking_uri,
         artifact_location=(tmp_path / "artifacts").as_uri(),
     )
@@ -71,10 +74,66 @@ def test_log_run_records_each_backtest_window_as_a_step(logged):
 def test_log_run_uploads_the_artifacts(logged):
     client, run = logged
 
-    assert [a.path for a in client.list_artifacts(run.info.run_id)] == ["model.pkl"]
+    assert [a.path for a in client.list_artifacts(run.info.run_id)] == [
+        "model.pkl",
+        "uncommitted.patch",
+    ]
 
 
 def test_log_run_keeps_runs_in_one_experiment(logged):
     client, run = logged
 
     assert client.get_experiment(run.info.experiment_id).name == "hdb-resale"
+
+
+def git(folder, *command: str) -> str:
+    return subprocess.run(
+        ["git", *command], cwd=folder, capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A git repo with one commit: a code file and a pipeline output."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "model.py").write_text("months = 24\n")
+    (tmp_path / "dvc.lock").write_text("old hashes\n")
+    git(tmp_path, "add", ".")
+    git(
+        tmp_path,
+        *["-c", "user.name=Test", "-c", "user.email=test@example.com"],
+        *["commit", "-q", "-m", "First"],
+    )
+    return tmp_path
+
+
+def test_uncommitted_patch_is_empty_when_nothing_changed(repo):
+    assert uncommitted_patch(repo, exclude=["dvc.lock"]) == ""
+
+
+def test_uncommitted_patch_holds_edits_and_new_files_but_not_excluded_ones(repo):
+    (repo / "model.py").write_text("months = 36\n")  # edited
+    (repo / "features.py").write_text("new = True\n")  # never added to git
+    (repo / "dvc.lock").write_text("new hashes\n")  # excluded: a pipeline output
+
+    patch = uncommitted_patch(repo, exclude=["dvc.lock"])
+
+    assert "+months = 36" in patch
+    assert "+new = True" in patch
+    assert "dvc.lock" not in patch
+    # The real staging area is left as it was: nothing staged
+    assert git(repo, "diff", "--cached", "--name-only") == ""
+
+
+def test_uncommitted_patch_rebuilds_the_working_folder_on_the_commit(repo):
+    (repo / "model.py").write_text("months = 36\n")
+    (repo / "features.py").write_text("new = True\n")
+    patch = uncommitted_patch(repo, exclude=[])
+
+    # Back to the commit, then apply the patch: the run's files again
+    git(repo, "checkout", "-q", "--", ".")
+    (repo / "features.py").unlink()
+    subprocess.run(["git", "apply"], cwd=repo, input=patch, text=True, check=True)
+
+    assert (repo / "model.py").read_text() == "months = 36\n"
+    assert (repo / "features.py").read_text() == "new = True\n"

@@ -155,8 +155,10 @@ def _log(params: dict) -> None:
     """Log the run to MLflow, then write the receipt dvc.yaml declares as output."""
     # Imported here: only this stage needs MLflow (half a second to import)
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
-    from hdb_resale.tracking import TRACKING_URI, log_run
+    from hdb_resale.tracking import TRACKING_URI, log_run, uncommitted_patch
 
+    # Changes DVC makes during the run (dvc.lock, outputs) aren't local edits
+    patch = uncommitted_patch(Path("."), exclude=["dvc.lock", "metrics", "models"])
     run_id = log_run(
         params=params,
         summary=json.loads(Path("metrics/summary.json").read_text()),
@@ -166,7 +168,8 @@ def _log(params: dict) -> None:
             Path("metrics/summary.json"),
             Path("metrics/windows.csv"),
         ],
-        tags=_context(),
+        tags=_context(patch),
+        patch=patch,
         # MLflow's standard setting wins, so a server needs no code change (ADR-0007)
         tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", TRACKING_URI),
     )
@@ -174,22 +177,16 @@ def _log(params: dict) -> None:
     print(f"Logged MLflow run {run_id}; receipt in {RECEIPT}")
 
 
-def _context() -> dict[str, str]:
+def _context(patch: str) -> dict[str, str]:
     """Where the run came from: the git commit, local changes, the snapshot's hash."""
-
-    def git(*command: str) -> str:
-        return subprocess.run(
-            ["git", *command], capture_output=True, text=True, check=True
-        ).stdout.strip()
-
-    # Changes DVC makes during the run (dvc.lock, outputs) aren't local edits
-    edits = git(
-        "status", "--porcelain", "--", ".", ":!dvc.lock", ":!metrics", ":!models"
-    )
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
     snapshot = yaml.safe_load(SNAPSHOT.read_text())["outs"][0]["md5"]
     return {
-        "git.commit": git("rev-parse", "HEAD"),
-        "git.uncommitted_changes": str(bool(edits)),
+        "git.commit": commit,
+        # When True, the run's uncommitted.patch holds the changes
+        "git.uncommitted_changes": str(bool(patch)),
         "data.snapshot_md5": snapshot,
     }
 
