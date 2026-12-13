@@ -6,6 +6,10 @@ How changes reach `main`, and which credentials to use.
 
 Every change lives on its own branch and reaches `main` through a PR that Bertrand reviews and merges himself. Commit in small, self-contained steps on that branch; the `no-commit-to-branch` hook refuses commits made on `main`.
 
+## Project README diagrams
+
+Each project README keeps its Mermaid diagrams (for HDB: the system map, how the model was reached, the pipeline) up to date: when a step or PR changes what a diagram shows, update the diagram in the same PR. Check the pipeline diagram against `uv run dvc dag`. Take every number from a notebook or an ADR.
+
 ## Pre-commit hooks
 
 Every commit runs the hooks in `.pre-commit-config.yaml` (Ruff for each project, secret scanning, large-file and syntax checks). After a fresh clone, enable them with `pre-commit install` (see the root `README.md`, Setup).
