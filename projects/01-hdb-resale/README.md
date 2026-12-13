@@ -99,9 +99,11 @@ flowchart TD
     tree["<b>Tree model</b>: learns interactions (e.g. lease × town)<br/>deferred: the residuals show none left"]
     final["<b>Current model</b>: block-level location, 24 months<br/>median error 3.1%, good enough"]
 
-    eda --> base --> first --> resid
+    eda --> base
     base -.-> perm2
+    base --> first
     first -.-> line
+    first --> resid
     resid -.-> geo & tree
     resid --> final
 
