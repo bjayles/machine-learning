@@ -174,6 +174,7 @@ the map grows with the roadmap. The pipeline's inside is in
 | Primary metric and the "good enough" threshold | 2: decided ([ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md)) |
 | Geocoding via OneMap (separate terms and account) | 2: deferred, revisit if new blocks become a larger share |
 | MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), revisit at 7 |
+| Releases: what makes a run official (run by CI on a commit, passing the quality gate) and how it is named (git tag, MLflow Model Registry), so one name pins the commit, the run and the model | 5–6 |
 | Demo name, input granularity, disclaimer wording, final legal check | 6 |
 | Keeping the monthly schedule running long term | 7 |
 
