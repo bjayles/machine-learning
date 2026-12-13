@@ -6,13 +6,13 @@ so `uv run hdb-resale <subcommand>` ends up here. This file only reads what was 
 package; it contains no project logic itself.
 
 Subcommands (all but `ingest` are pipeline stages, run by `dvc repro`, see dvc.yaml):
-    ingest    Download a full snapshot of the resale dataset (see ingest.py).
-    clean     Clean the raw snapshot into data/interim (see clean.py).
-    baseline  Backtest the reference baseline on both periods (see backtest.py).
-    backtest  Backtest the model on both periods (see backtest.py).
-    evaluate  Score both backtests and check the good-enough threshold (see evaluate.py).
-    train     Fit the model to ship on the latest complete months (see train.py).
-    log       Log the run to MLflow and write its receipt (see tracking.py).
+    ingest             Download a full snapshot of the resale dataset (see ingest.py).
+    clean              Clean the raw snapshot into data/interim (see clean.py).
+    backtest-baseline  Backtest the reference baseline on both periods (see backtest.py).
+    backtest-model     Backtest the model on both periods (see backtest.py).
+    evaluate           Score both backtests and check the good-enough threshold (see evaluate.py).
+    train              Fit the model to ship on the latest complete months (see train.py).
+    log                Log the run to MLflow and write its receipt (see tracking.py).
 
 Settings (the model's, the baseline's, the backtest's) come from params.yaml.
 
@@ -81,8 +81,8 @@ def main() -> None:
 
     # The pipeline stages: fixed paths (dvc.yaml lists them), settings from params.yaml
     for name, help_text in [
-        ("baseline", "Backtest the reference baseline on both periods."),
-        ("backtest", "Backtest the model on both periods."),
+        ("backtest-baseline", "Backtest the reference baseline on both periods."),
+        ("backtest-model", "Backtest the model on both periods."),
         ("evaluate", "Score both backtests and check the good-enough threshold."),
         ("train", "Fit the model to ship on the latest complete months."),
         ("log", "Log the run to MLflow and write its receipt."),
@@ -108,18 +108,18 @@ def main() -> None:
         cleaned.to_parquet(args.out, index=False)
         print(f"Saved {len(cleaned):,} cleaned rows to {args.out}")
 
-    if args.command in {"baseline", "backtest", "train"}:
+    if args.command in {"backtest-baseline", "backtest-model", "train"}:
         params = yaml.safe_load(args.params.read_text())
         cleaned = pd.read_parquet(CLEANED)
         model_params = dict(params["model"])
         train_months = model_params.pop("train_months")
 
-    if args.command == "baseline":
+    if args.command == "backtest-baseline":
         baseline = TownFlatTypeMedian(**params["baseline"])
         predictions = backtest_periods(cleaned, baseline, **params["backtest"])
         _save_parquet(predictions, BASELINE_PREDICTIONS)
 
-    if args.command == "backtest":
+    if args.command == "backtest-model":
         predictions = backtest_periods(
             cleaned,
             HedonicRegression(**model_params),
