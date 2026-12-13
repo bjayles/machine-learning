@@ -62,12 +62,36 @@ converge" to "would this hold up if someone else depended on it."
 
 ## Repository structure
 
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart LR
+    subgraph repo ["This repository"]
+        env["<b>Root environment</b><br/>pyproject.toml + uv.lock, for learning/ only"]
+        learn["<b>learning/</b><br/>self-contained exercises, one notebook each"]
+        hdb["<b>projects/01-hdb-resale/</b><br/>own package, environment, DVC, ADRs"]
+        next["<b>next project</b><br/>same layout, independent"]
+    end
+    s3[("<b>Private S3 bucket</b><br/>one prefix per project")]
+
+    env --> learn
+    hdb -- "hdb-resale/" --> s3
+    next -.-> s3
+
+    classDef todo stroke-dasharray: 5 5
+    class next todo
+```
+
+`learning/` shares one environment; each project is an independent package,
+deployable on its own and never depending on the root
+([ADR-0001](docs/adr/0001-monorepo-conventions.md)). Data lives in one private
+bucket, one prefix per project ([ADR-0002](docs/adr/0002-s3-in-a-workloads-account.md)).
+
 ```
 learning/                       self-contained ML exercises, one module per directory
   01-regression-housing/        regression: California housing prices — Random Forest, -66% MAE vs. naive baseline
   02-classification-ecommerce/  classification + SQL: Olist repeat purchases (in progress)
 projects/                       polished, standalone builds (see `projects/` logic above)
-  01-hdb-resale/                Singapore HDB resale price estimator, end-to-end MLOps (step 1: ingestion + DVC done)
+  01-hdb-resale/                Singapore HDB resale price estimator, end-to-end MLOps (steps 0–3 done: DVC pipeline + MLflow)
 docs/adr/                       repo-wide decisions
 ```
 
