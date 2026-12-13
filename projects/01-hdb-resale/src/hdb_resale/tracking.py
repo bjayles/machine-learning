@@ -6,6 +6,9 @@ run records, the project's S3 prefix for the files. The standard MLFLOW_TRACKING
 setting overrides the first, so moving to a server later changes no code.
 """
 
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 import mlflow
@@ -24,6 +27,7 @@ def log_run(
     windows: pd.DataFrame,
     artifacts: list[Path],
     tags: dict[str, str],
+    patch: str = "",
     tracking_uri: str = TRACKING_URI,
     artifact_location: str = ARTIFACT_LOCATION,
 ) -> str:
@@ -37,6 +41,8 @@ def log_run(
             estimator, period and window, in month order.
         artifacts: Files to attach to the run (the model, the metrics files).
         tags: Context, such as the git commit and the snapshot's hash.
+        patch: The uncommitted changes, from `uncommitted_patch()`; attached as
+            uncommitted.patch when not empty, so the run can be rebuilt exactly.
         tracking_uri: Where the run records go.
         artifact_location: Where the experiment's files go (used when the
             experiment is first created).
@@ -65,7 +71,40 @@ def log_run(
         _log_windows(windows)
         for path in artifacts:
             mlflow.log_artifact(str(path))
+        if patch:
+            mlflow.log_text(patch, "uncommitted.patch")
     return run.info.run_id
+
+
+def uncommitted_patch(folder: Path, exclude: list[str]) -> str:
+    """Return the folder's changes since the last commit, as a patch ("" if none).
+
+    Includes files never added to git (but not ignored ones), which `git diff` alone
+    would miss. `git checkout <commit>` then `git apply` the patch rebuilds the
+    working folder the run used.
+
+    Args:
+        folder: The folder whose changes count (the project), inside a git repo.
+        exclude: Paths in `folder` to leave out, such as the pipeline's outputs.
+    """
+
+    def git(*command: str, env: dict | None = None) -> str:
+        return subprocess.run(
+            ["git", *command],
+            cwd=folder,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    pathspec = [".", *(f":!{path}" for path in exclude)]
+    # A throwaway index (git's staging area), so the real one stays untouched
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        git("read-tree", "HEAD", env=env)
+        git("add", "--all", "--", *pathspec, env=env)
+        return git("diff", "--cached", "--binary", "HEAD", "--", *pathspec, env=env)
 
 
 def _summary_metrics(summary: dict) -> dict[str, float]:
