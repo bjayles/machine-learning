@@ -84,18 +84,86 @@ performance is stable or drifting. This mirrors production, where the model
 is retrained monthly and used on the following month. See
 [ADR-0001](docs/adr/0001-rolling-backtest.md).
 
+## How the model was reached
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TD
+    eda["<b>Exploration</b>: model the log price; prices rose ~50% in 2020–2025<br/>location, size and remaining lease drive price"]
+    base["<b>Reference baseline</b>: median of the last 6 months' sales<br/>of the same town and flat type: median error 8.6%"]
+    perm2["<b>Baseline per m²</b>: group's price per m² × floor area<br/>dropped (8.9%): a 10% larger flat sells for only ~2% more"]
+    first["<b>First model</b>: hedonic regression<br/>town-level location, 12 months: median error 5.3%"]
+    line["<b>Lease as a straight line</b>: the same % price change for every year left<br/>dropped: the discount steepens below 60 years left"]
+    resid["<b>Residual analysis</b><br/>most errors: price gaps between streets and buildings of a town"]
+    geo["<b>Geocoding</b>: exact coordinates from OneMap<br/>deferred: the block already locates 98% of flats"]
+    tree["<b>Tree model</b>: learns interactions (e.g. lease × town)<br/>deferred: the residuals show none left"]
+    final["<b>Current model</b>: block-level location, 24 months<br/>median error 3.1%, good enough"]
+
+    eda --> base --> first --> resid
+    base -.-> perm2
+    first -.-> line
+    resid -.-> geo & tree
+    resid --> final
+
+    classDef dropped stroke-dasharray: 5 5
+    class perm2,line,geo,tree dropped
+```
+
+Solid boxes: the path kept, each step scored on the test period (median %
+error, against the resale price). Dashed boxes: the options not kept, and
+why: dropped (tried, scored worse) or deferred (not worth it yet, revisited if
+the condition changes). Details in the notebooks: [exploration](notebooks/01-eda.ipynb),
+[baselines](notebooks/02-baselines.ipynb), [first model](notebooks/03-first-model.ipynb),
+[residual analysis](notebooks/04-residuals.ipynb).
+
 ## Roadmap
 
-| Step | Scope |
-|---|---|
-| 0 | Framing (this brief, ADRs) |
-| 1 | Ingestion + DVC data versioning |
-| 2 | Baseline + time-based validation |
-| 3 | DVC pipeline + MLflow tracking |
-| 4 | Packaging + tests |
-| 5 | CI with a model-quality gate |
-| 6 | FastAPI + live demo |
-| 7 | Monitoring + monthly retraining |
+The order in which the project becomes a production system: each step adds
+one building block, when a problem calls for it.
+
+| Step | Scope | Problem it solves |
+|---|---|---|
+| 0 | Framing (this brief, ADRs) | Decide the user, the metric and the validation before any code |
+| 1 | Ingestion + DVC data versioning | The source is refreshed monthly: every result must trace back to its exact data |
+| 2 | Baseline + time-based validation | A model is only worth its complexity if it clearly beats a simple reference, on months it has never seen |
+| 3 | DVC pipeline + MLflow tracking | Rerunning steps by hand is error-prone, and runs must stay comparable |
+| 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically |
+| 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough |
+| 6 | FastAPI + live demo | A buyer gets an estimate without running any code |
+| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months |
+
+### How the pieces fit together
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart LR
+    src(["<b>data.gov.sg</b><br/>resale sales, monthly"])
+    snap[("<b>Raw snapshot</b><br/>DVC on S3 · step 1")]
+    code["<b>hdb_resale package</b><br/>code + tests · steps 1–4"]
+    pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train · steps 2–3"]
+    model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
+    mlflow[("<b>MLflow runs</b><br/>every run compared · step 3")]
+    ci["<b>CI</b> on every PR<br/>tests + quality gate · step 5"]
+    api["<b>FastAPI + demo</b><br/>estimate + price range · step 6"]
+    buyer(["<b>Buyer</b><br/>checks a listing"])
+    mon["<b>Monitoring</b><br/>estimates vs new sales · step 7"]
+
+    src -- "ingest" --> snap --> pipe
+    code --> pipe
+    pipe --> model & mlflow
+    code & pipe -.-> ci
+    model -.-> api -.-> buyer
+    src -. "new sales" .-> mon
+    api -.-> mon
+    mon -. "monthly:<br/>new snapshot" .-> snap
+
+    classDef todo stroke-dasharray: 5 5
+    class ci,api,buyer,mon todo
+```
+
+Solid: what exists today. Dashed: the building blocks and links to come, so
+the map grows with the roadmap. The pipeline's inside is in
+[Running the pipeline](#running-the-pipeline).
 
 ### Decisions deferred, and when they're made
 
@@ -167,29 +235,32 @@ uv run pytest                               # the tests
 
 ```mermaid
 flowchart LR
-    api(["HDB resale data<br/>data.gov.sg (online)"]) -. "manual: hdb-resale ingest<br/>+ dvc add" .-> raw[("data/raw/resale.csv<br/>snapshot")]
+    api(["data.gov.sg<br/>(online)"]) -. "manual download" .-> raw[("raw snapshot")]
     raw --> clean
-    clean --> cleaned[("data/interim/<br/>resale.parquet")]
-    params[/"params.yaml"/] -. "settings" .-> baseline & backtest & train & log
+    clean --> cleaned[("clean table")]
     cleaned --> baseline & backtest & train
-    baseline --> bpred[("data/predictions/<br/>baseline.parquet")]
-    backtest --> mpred[("data/predictions/<br/>model.parquet")]
+    baseline --> bpred[("baseline<br/>predictions")]
+    backtest --> mpred[("model<br/>predictions")]
     bpred & mpred --> evaluate
-    evaluate --> metrics["metrics/summary.json<br/>metrics/windows.csv"]
-    train --> model[("models/model.pkl")]
+    evaluate --> metrics[("metrics<br/>(scores)")]
+    train --> model[("trained model")]
     metrics & model --> log
-    log --> mlflow[("MLflow<br/>mlflow.db + S3")]
+    log --> mlflow[("MLflow runs")]
+    params[/"params.yaml"/] -.-> baseline & backtest & log
+    params -. "once<br/>validated" .-> train
 ```
 
-Solid arrows: data that `dvc repro` passes from stage to stage. Dashed arrows:
-the manual download, outside the pipeline, and the settings each stage reads.
+Boxes: the stages. Cylinders: the data they read and write. Solid arrows: data
+that `dvc repro` passes from stage to stage. Dashed arrows: the manual download,
+outside the pipeline, and the settings each stage reads: `train` ships the model
+with the settings chosen on the validation scores.
 
 | Stage | What it does |
 |---|---|
 | `clean` | Types and checks the snapshot (rules from the [EDA notebook](notebooks/01-eda.ipynb), Pandera data contracts in `schemas.py`): any missing value, unknown format or changed column stops the pipeline. |
-| `baseline` | Backtests the reference baseline (town + flat type median) on the validation and test periods. |
-| `backtest` | Backtests the model on the same windows. |
-| `evaluate` | Scores both per backtest window and period, and checks the "good enough" threshold on the test period. |
+| `baseline` | Backtests the reference baseline, the median price of the last 6 months' sales of the same town and flat type, on the validation and test periods. |
+| `backtest` | Backtests the model on the same windows: a hedonic regression, which explains the log price by the flat's characteristics (location down to the block, floor area, flat type and model, storey, remaining lease) plus a price level per month. |
+| `evaluate` | Scores both per backtest window and period ([metrics](#evaluation): log-space MAE, median and 90th-percentile % error, bias), and checks on the test period that the model is ["good enough"](#evaluation): log-space MAE at most half the baseline's and at most 0.05, 9 in 10 estimates within 10%, bias within ±1%. |
 | `train` | Fits the model to ship once, on the latest complete months. |
 | `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the model and the metrics files, and where the run came from (git commit, snapshot hash). |
 
