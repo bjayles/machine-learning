@@ -240,7 +240,12 @@ uv run pytest                               # the tests
 
 **Tests:** unit tests for each module, and a smoke test that runs every stage
 on a tiny snapshot in a throwaway folder (no S3, no network). `uv run pytest`
-passes from a fresh clone, with no data or AWS login.
+passes from a fresh clone, with no data or AWS login, and fails if coverage
+drops below 90% (a floor against untested code, not a target).
+
+**CI:** every PR and push to main that touches this project runs Ruff (check
+mode) and the tests on GitHub Actions
+([workflow](../../.github/workflows/hdb-resale.yml)).
 
 **As a package:** `hdb-resale[tracking]` installs everything the pipeline
 needs; plain `hdb-resale` leaves MLflow out, for whatever only loads the model
