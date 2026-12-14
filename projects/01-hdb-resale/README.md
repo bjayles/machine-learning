@@ -146,7 +146,7 @@ flowchart LR
     pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train · steps 2–3"]
     model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
     mlflow[("<b>MLflow runs</b><br/>settings, scores, model · step 3")]
-    ci["<b>CI</b> on every PR<br/>tests + quality gate · step 5"]
+    ci["<b>CI</b> on every PR<br/>lint, tests, quality gate · step 5"]
     api["<b>FastAPI + demo</b><br/>estimate + price range · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
     mon["<b>Monitoring</b><br/>estimates vs new sales · step 7"]
@@ -154,7 +154,7 @@ flowchart LR
     src -- "ingest" --> snap --> pipe
     code --> pipe
     pipe --> model --> mlflow
-    code & pipe -.-> ci
+    code & pipe --> ci
     model -.-> api -.-> buyer
     code -.-> api
     src -. "new sales" .-> mon
@@ -162,7 +162,7 @@ flowchart LR
     mon -. "monthly:<br/>new snapshot" .-> snap
 
     classDef todo stroke-dasharray: 5 5
-    class ci,api,buyer,mon todo
+    class api,buyer,mon todo
 ```
 
 Solid: what exists today. Dashed: the building blocks and links to come, so
@@ -176,7 +176,8 @@ the map grows with the roadmap. The pipeline's inside is in
 | Primary metric and the "good enough" threshold | 2: decided ([ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md)) |
 | Geocoding via OneMap (separate terms and account) | 2: deferred, revisit if new blocks become a larger share |
 | MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), revisit at 7 |
-| Releases: what makes a run official (run by CI on a commit, passing the quality gate) and how it is named (git tag, MLflow Model Registry), so one name pins the commit, the run and the model | 5–6 |
+| Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), revisit at 6–7 |
+| Releases: what makes a run official (from committed code, passing the quality gate, run by CI once CI reruns the pipeline) and how it is named (git tag, MLflow Model Registry), so one name pins the commit, the run and the model | 6–7 |
 | Demo name, input granularity, disclaimer wording, final legal check | 6 |
 | Keeping the monthly schedule running long term | 7 |
 
@@ -189,6 +190,7 @@ the map grows with the roadmap. The pipeline's inside is in
 - [ADR-0005](docs/adr/0005-month-levels-carried-forward.md): time as month levels, the latest carried forward
 - [ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md): log-space MAE as the primary metric, and the "good enough" threshold
 - [ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md): MLflow tracking runs locally, artifacts go to S3
+- [ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md): the quality gate checks the committed metrics; CI doesn't rerun the pipeline
 
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
@@ -236,6 +238,7 @@ uv run dvc push                             # send the model and the MLflow rece
 uv run dvc metrics show                     # the latest scores
 uv run dvc dag                              # the stages, in the terminal
 uv run pytest                               # the tests
+uv run hdb-resale gate                      # CI's quality gate, before pushing
 ```
 
 **Tests:** unit tests for each module, and a smoke test that runs every stage
@@ -245,7 +248,13 @@ drops below 90% (a floor against untested code, not a target).
 
 **CI:** every PR and push to main that touches this project runs Ruff (check
 mode) and the tests on GitHub Actions
-([workflow](../../.github/workflows/hdb-resale.yml)).
+([workflow](../../.github/workflows/hdb-resale.yml)), then, on PRs, the
+**quality gate** ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)):
+the committed metrics must be fresh (`dvc.lock` matches the code), no worse
+than main's on validation (log-space MAE + 0.002), and good enough on test. A
+deliberate regression needs the `accept-regression` label and an
+`Accepted regression: <why>` line in the PR description. Commit `dvc repro`'s
+results with every change to the code or params.
 
 **As a package:** `hdb-resale[tracking]` installs everything the pipeline
 needs; plain `hdb-resale` leaves MLflow out, for whatever only loads the model
