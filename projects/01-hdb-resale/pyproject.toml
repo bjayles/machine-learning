@@ -16,6 +16,14 @@ dependencies = [
     "scikit-learn>=1.9.1",
 ]
 
+[project.optional-dependencies]
+# The `log` stage only: `pip install hdb-resale[tracking]` to run the whole pipeline;
+# the API (step 6) installs plain hdb-resale, without MLflow
+tracking = [
+    "boto3>=1.43.106",
+    "mlflow>=3.18.1",
+]
+
 [project.scripts]
 hdb-resale = "hdb_resale.cli:main"
 
@@ -25,9 +33,9 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "boto3>=1.43.106",
+    # This project with its tracking extra, so a plain `uv sync` can run every stage
+    "hdb-resale[tracking]",
     "dvc[s3]>=3.67.1",
-    "mlflow>=3.18.1",
     "pytest>=9.1.1",
     "ruff>=0.17.0",
 ]

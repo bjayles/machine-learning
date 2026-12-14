@@ -154,14 +154,20 @@ def main() -> None:
 
 def _log(params: dict) -> None:
     """Log the run to MLflow, then write the receipt dvc.yaml declares as output."""
-    # Imported here: only this stage needs MLflow (half a second to import)
+    # Imported here: only this stage needs MLflow, an optional dependency
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
-    from hdb_resale.tracking import (
-        TRACKING_URI,
-        log_run,
-        snapshot_tags,
-        uncommitted_patch,
-    )
+    try:
+        from hdb_resale.tracking import (
+            TRACKING_URI,
+            log_run,
+            snapshot_tags,
+            uncommitted_patch,
+        )
+    except ModuleNotFoundError as missing:
+        raise SystemExit(
+            f"`hdb-resale log` needs the tracking extra ({missing.name} is missing):"
+            " install hdb-resale[tracking]"
+        ) from missing
 
     # Changes DVC makes during the run (dvc.lock, outputs) aren't local edits
     patch = uncommitted_patch(Path("."), exclude=["dvc.lock", "metrics", "models"])
