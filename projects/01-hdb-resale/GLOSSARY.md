@@ -50,3 +50,7 @@ _Avoid_: Dump, extract
 **Backtest window**:
 One step of the rolling backtest: train on registration months up to T (all of them, or only the latest N), test on month T+1.
 _Avoid_: Fold, split
+
+**Quality gate**:
+The CI check a change must pass to merge: its committed metrics are fresh, no worse than main's on validation, and good enough on test (ADR-0008).
+_Avoid_: Model test (tests check the code; the gate checks the model)

@@ -6,7 +6,7 @@ what was typed (which subcommand, which options) and calls the matching function
 elsewhere. Each pipeline stage's own work lives in `stages/`, which is what dvc.yaml
 tracks, so editing this file never makes DVC rerun the pipeline.
 
-Subcommands (all but `ingest` are pipeline stages, run by `dvc repro`, see dvc.yaml):
+Subcommands (all but `ingest` and `gate` are pipeline stages, run by `dvc repro`, see dvc.yaml):
     ingest             Download a full snapshot of the resale dataset (see ingest.py).
     clean              Clean the raw snapshot into data/interim (see stages/clean.py).
     backtest-baseline  Backtest the reference baseline on both periods.
@@ -14,6 +14,7 @@ Subcommands (all but `ingest` are pipeline stages, run by `dvc repro`, see dvc.y
     evaluate           Score both backtests and check the good-enough threshold.
     train              Fit the model to ship on the latest complete months.
     log                Log the run to MLflow and write its receipt.
+    gate               Check this change's committed metrics against main's (see gate.py).
 
 Settings (the model's, the baseline's, the backtest's) come from params.yaml.
 
@@ -23,6 +24,7 @@ Run `uv run hdb-resale --help` (or `... ingest --help`) to list them and their o
 import argparse
 from pathlib import Path
 
+from hdb_resale import gate
 from hdb_resale.ingest import ingest
 from hdb_resale.stages import (
     backtest_baseline,
@@ -96,6 +98,21 @@ def main() -> None:
             help="Settings file (default: params.yaml).",
         )
 
+    # hdb-resale gate: not a stage, it judges the stages' committed outputs
+    gate_parser = subcommands.add_parser(
+        "gate", help="Check this change's committed metrics against main's."
+    )
+    gate_parser.add_argument(
+        "--base",
+        default="origin/main",
+        help="The git revision to compare with (default: origin/main).",
+    )
+    gate_parser.add_argument(
+        "--accept-regression",
+        metavar="REASON",
+        help="Accept a regression or a model below the threshold, saying why.",
+    )
+
     args = parser.parse_args()
 
     if args.command == "ingest":
@@ -105,6 +122,8 @@ def main() -> None:
         clean.run(args.raw, args.out)
     elif args.command == "evaluate":
         evaluate.run()
+    elif args.command == "gate":
+        gate.run(args.base, args.accept_regression)
     else:
         stage, _ = STAGES[args.command]
         stage.run(args.params)
