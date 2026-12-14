@@ -99,13 +99,19 @@ def _download(
     return sha256.hexdigest(), size, last_modified
 
 
-def ingest(out_dir: Path) -> dict:
-    """Download the full dataset into `out_dir` and record where and when it came from."""
+def ingest(out_dir: Path, transport: httpx.BaseTransport | None = None) -> dict:
+    """Download the full dataset into `out_dir` and record where and when it came from.
+
+    Args:
+        out_dir: Where to write the snapshot and its metadata.
+        transport: How requests are sent; tests pass a fake data.gov.sg. Default: the
+            network.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     snapshot_path = out_dir / SNAPSHOT_FILE
     accessed_at = datetime.now(UTC).isoformat(timespec="seconds")
 
-    with httpx.Client(timeout=60) as client:
+    with httpx.Client(timeout=60, transport=transport) as client:
         url = _get_download_url(client)
         print("Downloading...")
         sha256, size, source_last_modified = _download(client, url, snapshot_path)
