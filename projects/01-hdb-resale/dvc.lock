@@ -94,14 +94,14 @@ stages:
         backtest:
           n_windows: 12
         model:
-          location: block
+          location: town
           lease: bands
           train_months: 24
     outs:
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 02054fa8160c478ac7ca5ddb5d92150e
-      size: 1080518
+      md5: 6e198a2ce6234dc20436d77c7e2cbdd7
+      size: 1002091
   evaluate:
     cmd: hdb-resale evaluate
     deps:
@@ -111,8 +111,8 @@ stages:
       size: 602698
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 02054fa8160c478ac7ca5ddb5d92150e
-      size: 1080518
+      md5: 6e198a2ce6234dc20436d77c7e2cbdd7
+      size: 1002091
     - path: src/hdb_resale/evaluate.py
       hash: md5
       md5: 75ae23fe4373e491371ee653a9819b15
@@ -128,12 +128,12 @@ stages:
     outs:
     - path: metrics/summary.json
       hash: md5
-      md5: d8db5ee9a22f3c03a0e0acc872b31f61
-      size: 878
+      md5: aa1a0086f08dfe86a55450bbd748840b
+      size: 884
     - path: metrics/windows.csv
       hash: md5
-      md5: 1ad450f0462d385c20964770f6079054
-      size: 7096
+      md5: 8b26fdaff5d4390366865b7e3535cee0
+      size: 7050
   train:
     cmd: hdb-resale train
     deps:
@@ -168,29 +168,29 @@ stages:
     params:
       params.yaml:
         model:
-          location: block
+          location: town
           lease: bands
           train_months: 24
     outs:
     - path: models/model.pkl
       hash: md5
-      md5: 1b4cb0b4237eb7825104b2040c57cb7f
-      size: 510485
+      md5: 8285c250963eec2516852a19c72b70d9
+      size: 4412
   log:
     cmd: hdb-resale log
     deps:
     - path: metrics/summary.json
       hash: md5
-      md5: d8db5ee9a22f3c03a0e0acc872b31f61
-      size: 878
+      md5: aa1a0086f08dfe86a55450bbd748840b
+      size: 884
     - path: metrics/windows.csv
       hash: md5
-      md5: 1ad450f0462d385c20964770f6079054
-      size: 7096
+      md5: 8b26fdaff5d4390366865b7e3535cee0
+      size: 7050
     - path: models/model.pkl
       hash: md5
-      md5: 1b4cb0b4237eb7825104b2040c57cb7f
-      size: 510485
+      md5: 8285c250963eec2516852a19c72b70d9
+      size: 4412
     - path: src/hdb_resale/stages/common.py
       hash: md5
       md5: 697817009e3b24446129a036514ea697
@@ -210,11 +210,11 @@ stages:
         baseline:
           recent_months: 6
         model:
-          location: block
+          location: town
           lease: bands
           train_months: 24
     outs:
     - path: metrics/mlflow_run.json
       hash: md5
-      md5: 06a9281541e92a679e61328789f9ed32
+      md5: ee447ec2684d2b0ac81db98ab86e4fda
       size: 58

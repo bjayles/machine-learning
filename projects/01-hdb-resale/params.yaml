@@ -3,7 +3,7 @@
 # the sections it lists change.
 
 model:                # HedonicRegression, read by `backtest-model` and `train`
-  location: block     # town < street < block (notebook 04)
+  location: town      # town < street < block (notebook 04)
   lease: bands        # 5-year bands of remaining lease (notebook 03)
   train_months: 24    # sliding window: the 24 months before each test month
 

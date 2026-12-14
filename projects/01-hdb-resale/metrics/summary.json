@@ -1,20 +1,20 @@
 {
   "model": {
     "test": {
-      "mae": 26951.37867,
-      "mape": 0.04084,
-      "mdape": 0.031419,
-      "p90_ape": 0.086776,
-      "log_mae": 0.040673,
-      "bias": -0.001143
+      "mae": 46755.079584,
+      "mape": 0.068779,
+      "mdape": 0.054124,
+      "p90_ape": 0.147426,
+      "log_mae": 0.068883,
+      "bias": -0.000326
     },
     "validation": {
-      "mae": 24338.861351,
-      "mape": 0.037685,
-      "mdape": 0.029749,
-      "p90_ape": 0.078905,
-      "log_mae": 0.037741,
-      "bias": 0.003432
+      "mae": 42241.107802,
+      "mape": 0.063919,
+      "mdape": 0.050629,
+      "p90_ape": 0.136434,
+      "log_mae": 0.064253,
+      "bias": 0.003902
     }
   },
   "baseline": {
@@ -36,10 +36,10 @@
     }
   },
   "good_enough": {
-    "half_the_baseline": true,
-    "log_mae": true,
-    "p90_ape": true,
+    "half_the_baseline": false,
+    "log_mae": false,
+    "p90_ape": false,
     "bias": true,
-    "all": true
+    "all": false
   }
 }
