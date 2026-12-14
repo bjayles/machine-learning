@@ -11,14 +11,14 @@ stages:
       hash: md5
       md5: bddaae5273178877e270b2fcf112e820
       size: 2012
-    - path: src/hdb_resale/cli.py
-      hash: md5
-      md5: 1bf57158f29a944b3eaf2618fbc668d2
-      size: 8984
     - path: src/hdb_resale/schemas.py
       hash: md5
       md5: 18217a49fb672e58bbe614f9a52bde6a
       size: 3398
+    - path: src/hdb_resale/stages/clean.py
+      hash: md5
+      md5: c7878c17ccf0e0131f2c21f64b1c9451
+      size: 532
     outs:
     - path: data/interim/resale.parquet
       hash: md5
@@ -39,14 +39,18 @@ stages:
       hash: md5
       md5: b3450582c9e0e53569105ad1c51ee868
       size: 3101
-    - path: src/hdb_resale/cli.py
-      hash: md5
-      md5: 1bf57158f29a944b3eaf2618fbc668d2
-      size: 8984
     - path: src/hdb_resale/schemas.py
       hash: md5
       md5: 18217a49fb672e58bbe614f9a52bde6a
       size: 3398
+    - path: src/hdb_resale/stages/backtest_baseline.py
+      hash: md5
+      md5: 36793bae2b1c979cb480d6a4160c4869
+      size: 706
+    - path: src/hdb_resale/stages/common.py
+      hash: md5
+      md5: 697817009e3b24446129a036514ea697
+      size: 1198
     params:
       params.yaml:
         backtest:
@@ -69,10 +73,6 @@ stages:
       hash: md5
       md5: 3636b5c9784bcc430f9e9dca1a6ea2a3
       size: 4889
-    - path: src/hdb_resale/cli.py
-      hash: md5
-      md5: 1bf57158f29a944b3eaf2618fbc668d2
-      size: 8984
     - path: src/hdb_resale/models.py
       hash: md5
       md5: 193701952d7a90919aae6e9d844b2f6b
@@ -81,6 +81,14 @@ stages:
       hash: md5
       md5: 18217a49fb672e58bbe614f9a52bde6a
       size: 3398
+    - path: src/hdb_resale/stages/backtest_model.py
+      hash: md5
+      md5: 87a381794471f2b6a76263f554628812
+      size: 774
+    - path: src/hdb_resale/stages/common.py
+      hash: md5
+      md5: 697817009e3b24446129a036514ea697
+      size: 1198
     params:
       params.yaml:
         backtest:
@@ -105,14 +113,18 @@ stages:
       hash: md5
       md5: 02054fa8160c478ac7ca5ddb5d92150e
       size: 1080518
-    - path: src/hdb_resale/cli.py
-      hash: md5
-      md5: 1bf57158f29a944b3eaf2618fbc668d2
-      size: 8984
     - path: src/hdb_resale/evaluate.py
       hash: md5
       md5: 75ae23fe4373e491371ee653a9819b15
       size: 5002
+    - path: src/hdb_resale/stages/common.py
+      hash: md5
+      md5: 697817009e3b24446129a036514ea697
+      size: 1198
+    - path: src/hdb_resale/stages/evaluate.py
+      hash: md5
+      md5: e1fd5cae6f2014987a0b87c0fa95c781
+      size: 738
     outs:
     - path: metrics/summary.json
       hash: md5
@@ -133,10 +145,6 @@ stages:
       hash: md5
       md5: 3636b5c9784bcc430f9e9dca1a6ea2a3
       size: 4889
-    - path: src/hdb_resale/cli.py
-      hash: md5
-      md5: 1bf57158f29a944b3eaf2618fbc668d2
-      size: 8984
     - path: src/hdb_resale/models.py
       hash: md5
       md5: 193701952d7a90919aae6e9d844b2f6b
@@ -145,6 +153,14 @@ stages:
       hash: md5
       md5: 18217a49fb672e58bbe614f9a52bde6a
       size: 3398
+    - path: src/hdb_resale/stages/common.py
+      hash: md5
+      md5: 697817009e3b24446129a036514ea697
+      size: 1198
+    - path: src/hdb_resale/stages/train.py
+      hash: md5
+      md5: e1968c969fac60e9196fe2e55befccde
+      size: 772
     - path: src/hdb_resale/train.py
       hash: md5
       md5: 89e32493c4cb60105d557e1baa702308
@@ -175,10 +191,14 @@ stages:
       hash: md5
       md5: 1b4cb0b4237eb7825104b2040c57cb7f
       size: 510485
-    - path: src/hdb_resale/cli.py
+    - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 1bf57158f29a944b3eaf2618fbc668d2
-      size: 8984
+      md5: 697817009e3b24446129a036514ea697
+      size: 1198
+    - path: src/hdb_resale/stages/log.py
+      hash: md5
+      md5: d869d6f69e8c6148c1acbe75dbdf2fcf
+      size: 2686
     - path: src/hdb_resale/tracking.py
       hash: md5
       md5: f8699f638f67047b02d364067449f6b0
@@ -196,5 +216,5 @@ stages:
     outs:
     - path: metrics/mlflow_run.json
       hash: md5
-      md5: 692aab8a58783f6564ca5e81e321b9a7
+      md5: 06a9281541e92a679e61328789f9ed32
       size: 58
