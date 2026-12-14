@@ -18,6 +18,12 @@ When a hook modifies files (Ruff fixes, formatting, whitespace), the commit stop
 
 The Ruff hooks check the whole project folder, not just the staged files. When splitting work into several commits, a file left out of a commit can still fail its hook: commit the config change that file depends on first, or set the file aside until its own commit.
 
+## CI
+
+GitHub Actions runs on every PR and push to `main`: `repo-checks.yml` (the repo-wide pre-commit hooks and a gitleaks scan of the history) and one workflow per project (Ruff in check mode, then the tests). CI checks and never fixes. Branch protection on `main` requires these checks to pass.
+
+A project workflow triggers on every PR and filters by path in its first step, not under `on:`: a workflow that never starts leaves its required check waiting and blocks unrelated PRs. Copy `hdb-resale.yml` for a new project. Pin actions by commit SHA, with the version in a comment.
+
 ## Project commands
 
 Each project is independent (repo ADR-0001): run its commands from its folder (`projects/<project>/`), or from the root with `uv run --directory projects/<project> ...`.
