@@ -119,7 +119,8 @@ def test_pipeline_runs_end_to_end_and_writes_every_output(ran):
     # The shipped model loads and estimates a flat it hasn't seen the price of
     with open(project / "models/model.pkl", "rb") as f:
         model = pickle.load(f)
-    flats = pd.read_parquet(project / "data/interim/resale.parquet").head(1)
+    # A flat from the latest month, as a buyer would ask (older months are unknown)
+    flats = pd.read_parquet(project / "data/interim/resale.parquet").tail(1)
     assert model.predict(flats.drop(columns="resale_price")).iloc[0] > 0
 
 

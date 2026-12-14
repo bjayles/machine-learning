@@ -89,14 +89,18 @@ class HedonicRegression:
         features = self._features(test)
         unseen = test["month"] > self.latest_month_
         features.loc[unseen, "month"] = str(self.latest_month_)
-        estimates = pd.Series(
-            np.exp(self.pipeline_.predict(features)), index=test.index
-        )
 
+        # A flat on a new street or block goes straight to the coarser model: this
+        # one has no level for its place (and would warn about an unknown category)
+        known = pd.Series(True, index=test.index)
         if self.location in COARSER:
-            new_place = ~self._place(test).isin(self.known_places_)
-            if new_place.any():
-                estimates[new_place] = self.coarser_.predict(test[new_place])
+            known = self._place(test).isin(self.known_places_)
+
+        estimates = pd.Series(np.nan, index=test.index)
+        if known.any():
+            estimates[known] = np.exp(self.pipeline_.predict(features[known]))
+        if not known.all():
+            estimates[~known] = self.coarser_.predict(test[~known])
         return estimates
 
     def effects(self, feature: str) -> pd.Series:

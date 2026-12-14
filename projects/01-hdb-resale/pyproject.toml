@@ -49,6 +49,12 @@ notebooks = [
 # Installed by a plain `uv sync`; production images will skip both (step 6)
 default-groups = ["dev", "notebooks"]
 
+[tool.pytest.ini_options]
+filterwarnings = [
+    # Inside MLflow's SQLite store, not our code: drop once MLflow stops using noload
+    "ignore:The ``noload`` loader strategy is deprecated:DeprecationWarning",
+]
+
 [tool.ruff.lint]
 # Defaults (E4, E7, E9, F) + bugs, modern syntax, readability, docstrings, naming
 select = [
