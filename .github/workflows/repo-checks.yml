@@ -1,0 +1,46 @@
+# Repo-wide checks on every PR and push to main: the pre-commit safety and tidiness
+# hooks (in case a commit skipped them locally), and a secret scan of the history.
+# Project checks (Ruff, tests) run in each project's own workflow.
+
+name: repo-checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+
+      # Skipped here: project Ruff hooks (their own workflow), the branch rule (a
+      # local guard; GitHub's branch protection enforces it), and gitleaks (its hook
+      # scans staged changes only, so it checks nothing in CI: see the next job)
+      - name: Run hooks on all files
+        env:
+          SKIP: ruff-check-hdb-resale,ruff-format-hdb-resale,no-commit-to-branch,gitleaks
+        run: uvx pre-commit run --all-files --show-diff-on-failure
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      # Full history: a secret removed in a later commit is still in git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Same gitleaks version as the pre-commit hook; --redact keeps secrets out of logs
+      - name: Scan git history for secrets
+        run: >
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.0
+          git /repo --redact --verbose

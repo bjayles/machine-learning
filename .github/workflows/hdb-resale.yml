@@ -1,0 +1,75 @@
+# CI for projects/01-hdb-resale: lint and tests when a PR or push to main touches the
+# project. Checks only, never fixes: a failure names what to fix locally.
+#
+# The path filter lives in the first step, not under `on:`: a workflow that never
+# starts leaves a required check waiting forever, blocking unrelated PRs. This job
+# always runs, and when the project is untouched it skips the checks and passes.
+
+name: hdb-resale
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read the code, nothing more: no secrets or AWS access needed (tests use fake data)
+permissions:
+  contents: read
+
+# A new push to the same PR cancels the run still checking the old one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: projects/01-hdb-resale
+
+jobs:
+  # Named after the project: branch protection requires checks by job name
+  hdb-resale:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions pinned by commit SHA (a tag can be moved), version in the comment
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # history, to list the files changed since the base
+
+      # The path filter: did this PR (or push) change the project or this workflow?
+      - name: Detect project changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git diff --name-only "$BASE" HEAD \
+              | grep -qE '^(projects/01-hdb-resale/|\.github/workflows/hdb-resale\.yml$)'; then
+            echo "project=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "project=false" >> "$GITHUB_OUTPUT"
+            echo "No change to projects/01-hdb-resale: checks skipped."
+          fi
+        working-directory: .
+
+      # uv installs the Python in .python-version and caches downloaded packages
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        if: steps.changes.outputs.project == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: projects/01-hdb-resale/uv.lock
+
+      # Exactly the locked versions: fail if uv.lock is out of date with pyproject.toml
+      - name: Install
+        if: steps.changes.outputs.project == 'true'
+        run: uv sync --locked
+
+      # Same Ruff and settings as the pre-commit hooks, in check mode
+      - name: Lint
+        if: steps.changes.outputs.project == 'true'
+        run: uv run ruff check
+      - name: Format
+        if: steps.changes.outputs.project == 'true'
+        run: uv run ruff format --check
+
+      - name: Test
+        if: steps.changes.outputs.project == 'true'
+        run: uv run pytest

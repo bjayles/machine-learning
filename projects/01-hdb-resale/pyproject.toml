@@ -37,6 +37,7 @@ dev = [
     "hdb-resale[tracking]",
     "dvc[s3]>=3.67.1",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.0",
 ]
 notebooks = [
@@ -50,10 +51,21 @@ notebooks = [
 default-groups = ["dev", "notebooks"]
 
 [tool.pytest.ini_options]
+# Every run measures coverage, so the floor below holds locally and in CI alike
+addopts = ["--cov"]
 filterwarnings = [
     # Inside MLflow's SQLite store, not our code: drop once MLflow stops using noload
     "ignore:The ``noload`` loader strategy is deprecated:DeprecationWarning",
 ]
+
+[tool.coverage.run]
+source = ["hdb_resale"]
+
+[tool.coverage.report]
+# A floor, not a target: catches untested code landing, leaves room for deliberate gaps
+fail_under = 90
+show_missing = true
+skip_covered = true
 
 [tool.ruff.lint]
 # Defaults (E4, E7, E9, F) + bugs, modern syntax, readability, docstrings, naming
