@@ -158,6 +158,7 @@ def _log(params: dict) -> None:
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     try:
         from hdb_resale.tracking import (
+            ARTIFACT_LOCATION,
             TRACKING_URI,
             log_run,
             snapshot_tags,
@@ -191,6 +192,10 @@ def _log(params: dict) -> None:
         patch=patch,
         # MLflow's standard setting wins, so a server needs no code change (ADR-0007)
         tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", TRACKING_URI),
+        # Ours, for where a new experiment's files go: tests and CI log elsewhere
+        artifact_location=os.environ.get(
+            "HDB_RESALE_ARTIFACT_LOCATION", ARTIFACT_LOCATION
+        ),
     )
     RECEIPT.write_text(json.dumps({"mlflow_run_id": run_id}, indent=2) + "\n")
     print(f"Logged MLflow run {run_id}; receipt in {RECEIPT}")
