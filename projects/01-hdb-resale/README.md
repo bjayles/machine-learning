@@ -1,8 +1,9 @@
 # HDB Resale Price Estimator
 
-**Status:** step 3 (DVC pipeline + MLflow tracking) done: one command
-rebuilds everything from the data snapshot, and every run is logged to
-MLflow. Step 4 (packaging + tests) is next. The current model, a
+**Status:** step 4 (packaging + tests) done: the code installs as a package,
+one command rebuilds everything from the data snapshot, every run is logged
+to MLflow, and unit and smoke tests check it all. Step 5 (CI with a
+model-quality gate) is next. The current model, a
 hedonic regression with block-level location, is within 3.1% of the resale
 price for half of the test sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
@@ -141,7 +142,7 @@ one building block, when a problem calls for it.
 flowchart LR
     src(["<b>data.gov.sg</b><br/>resale sales, monthly"])
     snap[("<b>Raw snapshot</b><br/>DVC on S3 · step 1")]
-    code["<b>hdb_resale package</b><br/>code + tests · steps 1–4"]
+    code["<b>hdb_resale package</b><br/>installable · unit + smoke tests · steps 1–4"]
     pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train · steps 2–3"]
     model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
     mlflow[("<b>MLflow runs</b><br/>settings, scores, model · step 3")]
@@ -155,6 +156,7 @@ flowchart LR
     pipe --> model --> mlflow
     code & pipe -.-> ci
     model -.-> api -.-> buyer
+    code -.-> api
     src -. "new sales" .-> mon
     api -.-> mon
     mon -. "monthly:<br/>new snapshot" .-> snap
@@ -200,7 +202,7 @@ Run everything from this folder (`projects/01-hdb-resale/`).
 **Use the versioned snapshot** (needs access to the private AWS account):
 
 ```bash
-uv sync                                     # install the project and DVC
+uv sync                                     # install the project, its tools, MLflow and DVC
 aws sso login --profile bjayles-workloads-admin
 uv run dvc remote modify --local storage profile bjayles-workloads-admin
 uv run dvc pull                             # fetch the snapshot and the trained model from S3
@@ -235,6 +237,14 @@ uv run dvc metrics show                     # the latest scores
 uv run dvc dag                              # the stages, in the terminal
 uv run pytest                               # the tests
 ```
+
+**Tests:** unit tests for each module, and a smoke test that runs every stage
+on a tiny snapshot in a throwaway folder (no S3, no network). `uv run pytest`
+passes from a fresh clone, with no data or AWS login.
+
+**As a package:** `hdb-resale[tracking]` installs everything the pipeline
+needs; plain `hdb-resale` leaves MLflow out, for whatever only loads the model
+and estimates prices (the API, step 6).
 
 ```mermaid
 flowchart LR
