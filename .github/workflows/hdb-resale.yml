@@ -1,5 +1,6 @@
-# CI for projects/01-hdb-resale: lint and tests when a PR or push to main touches the
-# project. Checks only, never fixes: a failure names what to fix locally.
+# CI for projects/01-hdb-resale: lint, tests and, on PRs, the model-quality gate, when
+# a PR or push to main touches the project. Checks only, never fixes: a failure
+# names what to fix locally.
 #
 # The path filter lives in the first step, not under `on:`: a workflow that never
 # starts leaves a required check waiting forever, blocking unrelated PRs. This job
@@ -9,6 +10,8 @@ name: hdb-resale
 
 on:
   pull_request:
+    # The defaults, plus label and description changes: they can override the gate
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
   push:
     branches: [main]
 
@@ -73,3 +76,25 @@ jobs:
       - name: Test
         if: steps.changes.outputs.project == 'true'
         run: uv run pytest
+
+      # Committed metrics vs main's (project ADR-0008). The `accept-regression` label
+      # plus an "Accepted regression: <why>" line in the PR description overrides a
+      # regression or a model below the threshold, never stale metrics.
+      - name: Quality gate
+        if: steps.changes.outputs.project == 'true' && github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'accept-regression') }}
+          # Untrusted text: read from the environment, never pasted into the script
+          DESCRIPTION: ${{ github.event.pull_request.body }}
+        run: |
+          if [ "$ACCEPTED" = "true" ]; then
+            reason=$(printf '%s\n' "$DESCRIPTION" | tr -d '\r' | sed -n 's/^Accepted regression: *//p' | head -n 1)
+            if [ -z "$reason" ]; then
+              echo "The accept-regression label needs an 'Accepted regression: <why>' line in the PR description."
+              exit 1
+            fi
+            uv run hdb-resale gate --base "$BASE" --accept-regression "$reason"
+          else
+            uv run hdb-resale gate --base "$BASE"
+          fi
