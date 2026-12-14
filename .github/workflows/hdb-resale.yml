@@ -26,7 +26,8 @@ defaults:
     working-directory: projects/01-hdb-resale
 
 jobs:
-  lint-and-test:
+  # Named after the project: branch protection requires checks by job name
+  hdb-resale:
     runs-on: ubuntu-latest
     steps:
       # Actions pinned by commit SHA (a tag can be moved), version in the comment

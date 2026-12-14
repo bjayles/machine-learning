@@ -22,7 +22,7 @@ The Ruff hooks check the whole project folder, not just the staged files. When s
 
 GitHub Actions runs on every PR and push to `main`: `repo-checks.yml` (the repo-wide pre-commit hooks and a gitleaks scan of the history) and one workflow per project (Ruff in check mode, then the tests). CI checks and never fixes. Branch protection on `main` requires these checks to pass.
 
-A project workflow triggers on every PR and filters by path in its first step, not under `on:`: a workflow that never starts leaves its required check waiting and blocks unrelated PRs. Copy `hdb-resale.yml` for a new project. Pin actions by commit SHA, with the version in a comment.
+A project workflow triggers on every PR and filters by path in its first step, not under `on:`: a workflow that never starts leaves its required check waiting and blocks unrelated PRs. Copy `hdb-resale.yml` for a new project, naming its job after the project (branch protection requires checks by job name, so names must be unique), and add that check to the `main` ruleset. Pin actions by commit SHA, with the version in a comment.
 
 ## Project commands
 
