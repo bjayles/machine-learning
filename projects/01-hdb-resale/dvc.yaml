@@ -5,13 +5,16 @@
 # Storage: the model and the MLflow receipt are pushed to the DVC remote; outputs a
 # rerun rebuilds exactly (checked by hash) are not (push: false); metrics go to git
 # (cache: false).
+#
+# Deps: each stage depends on its entry point in src/hdb_resale/stages/ and the
+# modules it imports, never on cli.py (routing only, it can't change a result).
 
 stages:
   clean:
     cmd: hdb-resale clean
     deps:
       - data/raw/resale.csv
-      - src/hdb_resale/cli.py
+      - src/hdb_resale/stages/clean.py
       - src/hdb_resale/clean.py
       - src/hdb_resale/schemas.py
     outs:
@@ -22,7 +25,8 @@ stages:
     cmd: hdb-resale backtest-baseline
     deps:
       - data/interim/resale.parquet
-      - src/hdb_resale/cli.py
+      - src/hdb_resale/stages/backtest_baseline.py
+      - src/hdb_resale/stages/common.py
       - src/hdb_resale/backtest.py
       - src/hdb_resale/baselines.py
       - src/hdb_resale/schemas.py
@@ -37,7 +41,8 @@ stages:
     cmd: hdb-resale backtest-model
     deps:
       - data/interim/resale.parquet
-      - src/hdb_resale/cli.py
+      - src/hdb_resale/stages/backtest_model.py
+      - src/hdb_resale/stages/common.py
       - src/hdb_resale/backtest.py
       - src/hdb_resale/models.py
       - src/hdb_resale/schemas.py
@@ -53,7 +58,8 @@ stages:
     deps:
       - data/predictions/model.parquet
       - data/predictions/baseline.parquet
-      - src/hdb_resale/cli.py
+      - src/hdb_resale/stages/evaluate.py
+      - src/hdb_resale/stages/common.py
       - src/hdb_resale/evaluate.py
     metrics:
       - metrics/summary.json:
@@ -66,7 +72,8 @@ stages:
     cmd: hdb-resale train
     deps:
       - data/interim/resale.parquet
-      - src/hdb_resale/cli.py
+      - src/hdb_resale/stages/train.py
+      - src/hdb_resale/stages/common.py
       - src/hdb_resale/train.py
       - src/hdb_resale/backtest.py
       - src/hdb_resale/models.py
@@ -85,7 +92,8 @@ stages:
       - metrics/summary.json
       - metrics/windows.csv
       - models/model.pkl
-      - src/hdb_resale/cli.py
+      - src/hdb_resale/stages/log.py
+      - src/hdb_resale/stages/common.py
       - src/hdb_resale/tracking.py
     params:
       - model
