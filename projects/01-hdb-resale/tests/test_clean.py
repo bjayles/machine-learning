@@ -85,6 +85,25 @@ def test_block_stays_text():
     assert cleaned["block"].iloc[0] == "406"
 
 
+@pytest.mark.parametrize("column", ["floor_area_sqm", "resale_price"])
+@pytest.mark.parametrize("bad_value", [0.0, -44.0])
+def test_non_positive_area_or_price_fails_loudly(column, bad_value):
+    raw = make_raw({}, {column: bad_value})
+
+    # A zero or negative area or price is a data error: no flat has one
+    with pytest.raises(SchemaErrors, match=column):
+        clean(raw)
+
+
+@pytest.mark.parametrize("column", ["floor_area_sqm", "resale_price"])
+def test_area_or_price_as_text_fails_loudly(column):
+    # A unit in the value ("44 sqm") makes pd.read_csv read the whole column as text
+    raw = make_raw({}, {column: "44 sqm"})
+
+    with pytest.raises(SchemaErrors, match=column):
+        clean(raw)
+
+
 def test_missing_value_fails_loudly():
     raw = make_raw({}, {"town": None})
 
