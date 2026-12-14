@@ -1,9 +1,10 @@
 # HDB Resale Price Estimator
 
-**Status:** step 4 (packaging + tests) done: the code installs as a package,
-one command rebuilds everything from the data snapshot, every run is logged
-to MLflow, and unit and smoke tests check it all. Step 5 (CI with a
-model-quality gate) is next. The current model, a
+**Status:** step 5 (CI with a model-quality gate) done: the code installs as
+a package, one command rebuilds everything from the data snapshot, every run
+is logged to MLflow, and on every PR, CI runs the tests and blocks any change
+that makes the model worse. Step 6 (FastAPI + live demo) is next. The current
+model, a
 hedonic regression with block-level location, is within 3.1% of the resale
 price for half of the test sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
