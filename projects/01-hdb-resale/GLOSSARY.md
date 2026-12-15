@@ -37,6 +37,10 @@ _Avoid_: Valuation (reserved for licensed valuers), prediction
 The interval expected to contain a stated share of resale prices for flats like the one entered.
 _Avoid_: Confidence interval, error bars
 
+**Coverage**:
+The share of real resale prices that landed inside their price range. Not to be confused with test coverage, the share of the code the tests run.
+_Avoid_: Accuracy, hit rate
+
 **Verdict**:
 Fair, high, or low: where a listing's asking price sits relative to its price range.
 _Avoid_: Rating, score

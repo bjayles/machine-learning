@@ -3,10 +3,10 @@
 **Status:** step 5 (CI with a model-quality gate) done: the code installs as
 a package, one command rebuilds everything from the data snapshot, every run
 is logged to MLflow, and on every PR, CI runs the tests and blocks any change
-that makes the model worse. Step 6 (FastAPI + live demo) is next. The current
-model, a
-hedonic regression with block-level location, is within 3.1% of the resale
-price for half of the test sales, and within 8.7% for 9 in 10
+that makes the model worse. Step 6 (FastAPI + live demo) is in progress: each
+estimate now has a price range. The current model, a hedonic regression with
+block-level location, is within 3.1% of the resale price for half of the test
+sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
 for the reference baseline, the median of recent sales of the same town and
 flat type ([baselines](notebooks/02-baselines.ipynb)).
@@ -61,8 +61,11 @@ errors ("half within 3%, 9 in 10 within 9%"), with the MAE in S$ alongside.
 A model is **good enough** when its log-space MAE is at most half the
 reference baseline's and at most 0.05, 9 in 10 estimates fall within 10%,
 and its bias stays within ±1% ([ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md)).
-Once price ranges exist, their **coverage** (share of real resale prices that
-land inside the range) is tracked too.
+Each estimate comes with a **price range** meant to contain 8 in 10 resale
+prices of similar flats, refreshed monthly from the model's latest errors:
+currently 6.8% below the estimate to 6.6% above. Its **coverage**, the share of
+resale prices that really landed inside, is 79.1% on the test period
+([ADR-0009](docs/adr/0009-80-percent-price-range.md)).
 
 ### Validation
 
@@ -179,6 +182,7 @@ the map grows with the roadmap. The pipeline's inside is in
 | MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), revisit at 7 |
 | Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), revisit at 6–7 |
 | Releases: what makes a run official (from committed code, passing the quality gate, run by CI once CI reruns the pipeline) and how it is named (git tag, MLflow Model Registry), so one name pins the commit, the run and the model | 6–7 |
+| Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), revisit at 7 |
 | Demo name, input granularity, disclaimer wording, final legal check | 6 |
 | Keeping the monthly schedule running long term | 7 |
 
@@ -192,6 +196,7 @@ the map grows with the roadmap. The pipeline's inside is in
 - [ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md): log-space MAE as the primary metric, and the "good enough" threshold
 - [ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md): MLflow tracking runs locally, artifacts go to S3
 - [ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md): the quality gate checks the committed metrics; CI doesn't rerun the pipeline
+- [ADR-0009](docs/adr/0009-80-percent-price-range.md): an 80% price range, refreshed monthly from the model's latest errors
 
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
@@ -270,11 +275,13 @@ flowchart LR
     bbase["backtest-baseline"] --> bpred[("baseline<br/>predictions")]
     bmodel["backtest-model"] --> mpred[("model<br/>predictions")]
     bpred & mpred --> evaluate
+    mpred --> prange["price-range"]
+    prange --> range[("price range<br/>+ coverage")]
     evaluate --> metrics[("metrics<br/>(scores)")]
     train["train<br/>(once validated)"] --> model[("trained model")]
-    metrics & model --> log
+    metrics & range & model --> log
     log --> mlflow[("MLflow runs")]
-    params[/"params.yaml"/] -.-> bbase & bmodel & train & log
+    params[/"params.yaml"/] -.-> bbase & bmodel & prange & train & log
     model ~~~ evaluate
 ```
 
@@ -289,14 +296,15 @@ with the settings chosen on the validation scores.
 | `backtest-baseline` | Backtests the reference baseline, the median price of the last 6 months' sales of the same town and flat type, on the validation and test periods. |
 | `backtest-model` | Backtests the model on the same windows: a hedonic regression, which explains the log price by the flat's characteristics (location down to the block, floor area, flat type and model, storey, remaining lease) plus a price level per month. |
 | `evaluate` | Scores both per backtest window and period ([metrics](#evaluation): log-space MAE, median and 90th-percentile % error, bias), and checks on the test period that the model is ["good enough"](#evaluation): log-space MAE at most half the baseline's and at most 0.05, 9 in 10 estimates within 10%, bias within ±1%. |
+| `price-range` | Builds the [price range](#evaluation) to ship from the model's errors of the latest 3 months, and measures its coverage on the test period ([ADR-0009](docs/adr/0009-80-percent-price-range.md)). |
 | `train` | Fits the model to ship once, on the latest complete months. |
-| `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the model and the metrics files, and where the run came from (git commit, snapshot hash, and any uncommitted changes as a patch, so every run can be rebuilt). |
+| `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the price range, the model and the metrics files, and where the run came from (git commit, snapshot hash, and any uncommitted changes as a patch, so every run can be rebuilt). |
 
 Settings are chosen on the **validation period** and reported on the **test
 period**: every run scores both, so choosing never looks at the test months.
 
 `dvc.yaml` declares each stage's command, the files it reads and writes, and the
-settings it uses from `params.yaml` (chosen in notebooks 02–04). `dvc.lock`
+settings it uses from `params.yaml` (chosen in notebooks 02–04 and ADR-0009). `dvc.lock`
 records what produced the current outputs (file hashes and settings), and
 `dvc repro` reruns only the stages whose inputs changed since, then what
 depends on their outputs.
