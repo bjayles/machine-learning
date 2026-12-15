@@ -3,9 +3,9 @@
 **Status:** step 5 (CI with a model-quality gate) done: the code installs as
 a package, one command rebuilds everything from the data snapshot, every run
 is logged to MLflow, and on every PR, CI runs the tests and blocks any change
-that makes the model worse. Step 6 (FastAPI + live demo) is in progress: an
-API returns an estimate, a price range and a verdict, on your own machine for
-now ([try it](#running-the-api)). The current model, a hedonic regression with
+that makes the model worse. Step 6 (FastAPI + live demo) is in progress: a
+demo page and its API return an estimate, a price range and a verdict, on your
+own machine for now ([try it](#running-the-demo-and-its-api)). The current model, a hedonic regression with
 block-level location, is within 3.1% of the resale price for half of the test
 sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
@@ -162,13 +162,13 @@ flowchart LR
     pipe --> model --> mlflow
     code & pipe --> ci
     model & code --> api
-    api -.-> demo -.-> buyer
+    api --> demo -.-> buyer
     src -. "new sales" .-> mon
     api -.-> mon
     mon -. "monthly:<br/>new snapshot" .-> snap
 
     classDef todo stroke-dasharray: 5 5
-    class demo,buyer,mon todo
+    class buyer,mon todo
 ```
 
 Solid: what exists today. Dashed: the building blocks and links to come, so
@@ -341,13 +341,17 @@ as a DVC-cached output: returning to settings already run restores that run's
 receipt instead of logging a duplicate. The cache is local, so a fresh clone
 logs such runs again.
 
-## Running the API
+## Running the demo and its API
 
 ```bash
 uv run hdb-resale serve                     # needs the pipeline's outputs
 ```
 
-Then open http://127.0.0.1:8000/docs to try it in the browser, or:
+Then open http://127.0.0.1:8000: the demo page, "Resale Flat Check". It is plain
+HTML, CSS and JavaScript (`src/hdb_resale/web/`), and only knows the API's
+contract, so either side can be replaced without touching the other.
+
+The API is documented at http://127.0.0.1:8000/docs, and can be called directly:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/estimate -H "Content-Type: application/json" -d '{

@@ -18,7 +18,13 @@ from hdb_resale.places import build_places
 
 from factories import make_raw
 
-PRICE_RANGE = {"share": 0.8, "latest_month": "2024-02", "low": 0.9, "high": 1.1}
+PRICE_RANGE = {
+    "share": 0.8,
+    "latest_month": "2024-02",
+    "low": 0.9,
+    "high": 1.1,
+    "test_coverage": 0.79,
+}
 
 # A flat on a known block, with nothing the API can look up
 FLAT = {
@@ -152,6 +158,37 @@ def test_a_new_street_needs_its_town_and_falls_back_to_it(client):
 )
 def test_refuses_what_it_cannot_estimate_and_names_the_field(client, changes, field):
     assert list(errors(ask(client, **changes))) == [field]
+
+
+def test_form_options_offer_the_known_places_and_the_models_facts(client):
+    options = client.get("/form-options").json()
+
+    assert options["places"] == {"A ST": ["1", "2"], "B ST": ["1"]}
+    assert options["town"] == ["TOWN A", "TOWN B"]
+    assert "3 ROOM" in options["flat_type"]
+    assert "Improved" in options["flat_model"]
+    assert (options["share"], options["test_coverage"]) == (0.8, 0.79)
+    assert options["model"]["data_as_of"] == "2024-03-05"
+
+
+def test_the_demo_page_has_a_field_for_each_input_and_the_legal_notices(client):
+    page = client.get("/")
+
+    assert page.status_code == 200
+    for field in Flat.model_fields:
+        assert f'name="{field}"' in page.text
+    text = " ".join(page.text.split())
+    for notice in [
+        "Not affiliated with or endorsed by",
+        "are not valuations or financial advice",
+        "Singapore Open Data Licence version 1.0",
+        "The details you enter are not stored",
+    ]:
+        assert notice in text
+    # Its other files are served too
+    for file in ["style.css", "page.js", "icon.svg"]:
+        assert file in page.text
+        assert client.get(f"/{file}").status_code == 200
 
 
 def test_the_docs_example_is_a_valid_request(client):
