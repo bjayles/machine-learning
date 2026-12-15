@@ -45,6 +45,10 @@ _Avoid_: Accuracy, hit rate
 Fair, high, or low: where a listing's asking price sits relative to its price range.
 _Avoid_: Rating, score
 
+**Location level**:
+The finest place an estimate rests on: the block, its street, or its town when neither has a recent sale. The coarser, the less precise.
+_Avoid_: Fallback level, granularity
+
 ### Data and validation
 
 **Snapshot**:

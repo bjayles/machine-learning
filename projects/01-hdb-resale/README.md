@@ -3,8 +3,9 @@
 **Status:** step 5 (CI with a model-quality gate) done: the code installs as
 a package, one command rebuilds everything from the data snapshot, every run
 is logged to MLflow, and on every PR, CI runs the tests and blocks any change
-that makes the model worse. Step 6 (FastAPI + live demo) is in progress: each
-estimate now has a price range. The current model, a hedonic regression with
+that makes the model worse. Step 6 (FastAPI + live demo) is in progress: an
+API returns an estimate, a price range and a verdict, on your own machine for
+now ([try it](#running-the-api)). The current model, a hedonic regression with
 block-level location, is within 3.1% of the resale price for half of the test
 sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
@@ -25,8 +26,8 @@ monthly retraining.
 ### User and decision
 
 A **buyer sanity-checking a specific listing**: "this 4-room in Tampines is
-asking S$650k; is that fair?" The buyer enters what the listing says (town,
-flat type, storey range, floor area, lease), and gets back an **estimate**
+asking S$650k; is that fair?" The buyer enters what the listing says (block,
+street, flat type and model, floor, floor area), and gets back an **estimate**
 plus a **price range**. Comparing the asking price to that range gives a
 **verdict**: fair, high, or low.
 
@@ -151,7 +152,8 @@ flowchart LR
     model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
     mlflow[("<b>MLflow runs</b><br/>settings, scores, model · step 3")]
     ci["<b>CI</b> on every PR<br/>lint, tests, quality gate · step 5"]
-    api["<b>FastAPI + demo</b><br/>estimate + price range · step 6"]
+    api["<b>API</b>: FastAPI<br/>estimate, price range, verdict · step 6"]
+    demo["<b>Demo page</b> · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
     mon["<b>Monitoring</b><br/>estimates vs new sales · step 7"]
 
@@ -159,14 +161,14 @@ flowchart LR
     code --> pipe
     pipe --> model --> mlflow
     code & pipe --> ci
-    model -.-> api -.-> buyer
-    code -.-> api
+    model & code --> api
+    api -.-> demo -.-> buyer
     src -. "new sales" .-> mon
     api -.-> mon
     mon -. "monthly:<br/>new snapshot" .-> snap
 
     classDef todo stroke-dasharray: 5 5
-    class api,buyer,mon todo
+    class demo,buyer,mon todo
 ```
 
 Solid: what exists today. Dashed: the building blocks and links to come, so
@@ -183,7 +185,8 @@ the map grows with the roadmap. The pipeline's inside is in
 | Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), revisit at 6–7 |
 | Releases: what makes a run official (from committed code, passing the quality gate, run by CI once CI reruns the pipeline) and how it is named (git tag, MLflow Model Registry), so one name pins the commit, the run and the model | 6–7 |
 | Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), revisit at 7 |
-| Demo name, input granularity, disclaimer wording, final legal check | 6 |
+| Inputs the API asks for, and what it logs | 6: decided ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)) |
+| Who can access the demo, and the final legal check | 6 |
 | Keeping the monthly schedule running long term | 7 |
 
 ## Decisions
@@ -197,6 +200,7 @@ the map grows with the roadmap. The pipeline's inside is in
 - [ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md): MLflow tracking runs locally, artifacts go to S3
 - [ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md): the quality gate checks the committed metrics; CI doesn't rerun the pipeline
 - [ADR-0009](docs/adr/0009-80-percent-price-range.md): an 80% price range, refreshed monthly from the model's latest errors
+- [ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md): the API looks up what it can, refuses what it can't estimate, and stores no inputs
 
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
@@ -263,8 +267,7 @@ deliberate regression needs the `accept-regression` label and an
 results with every change to the code or params.
 
 **As a package:** `hdb-resale[tracking]` installs everything the pipeline
-needs; plain `hdb-resale` leaves MLflow out, for whatever only loads the model
-and estimates prices (the API, step 6).
+needs, and `hdb-resale[api]` what the API needs, without MLflow.
 
 ```mermaid
 flowchart LR
@@ -278,6 +281,7 @@ flowchart LR
     mpred --> prange["price-range"]
     prange --> range[("price range<br/>+ coverage")]
     evaluate --> metrics[("metrics<br/>(scores)")]
+    cleaned --> places --> ptable[("streets<br/>and blocks")]
     train["train<br/>(once validated)"] --> model[("trained model")]
     metrics & range & model --> log
     log --> mlflow[("MLflow runs")]
@@ -297,6 +301,7 @@ with the settings chosen on the validation scores.
 | `backtest-model` | Backtests the model on the same windows: a hedonic regression, which explains the log price by the flat's characteristics (location down to the block, floor area, flat type and model, storey, remaining lease) plus a price level per month. |
 | `evaluate` | Scores both per backtest window and period ([metrics](#evaluation): log-space MAE, median and 90th-percentile % error, bias), and checks on the test period that the model is ["good enough"](#evaluation): log-space MAE at most half the baseline's and at most 0.05, 9 in 10 estimates within 10%, bias within ±1%. |
 | `price-range` | Builds the [price range](#evaluation) to ship from the model's errors of the latest 3 months, and measures its coverage on the test period ([ADR-0009](docs/adr/0009-80-percent-price-range.md)). |
+| `places` | Lists every street and block with a past sale, with its town and lease start year, for the API to look up ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)). |
 | `train` | Fits the model to ship once, on the latest complete months. |
 | `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the price range, the model and the metrics files, and where the run came from (git commit, snapshot hash, and any uncommitted changes as a patch, so every run can be rebuilt). |
 
@@ -309,7 +314,8 @@ records what produced the current outputs (file hashes and settings), and
 `dvc repro` reruns only the stages whose inputs changed since, then what
 depends on their outputs.
 
-**Where outputs live:** the trained model is pushed to the DVC remote; the other
+**Where outputs live:** the trained model and the table of places are pushed
+to the DVC remote; the other
 data outputs are not, since a rerun rebuilds them byte for byte (checked by
 their hashes); the metrics are small text files, committed to git so every
 change to them shows in a diff.
@@ -334,6 +340,35 @@ The `log` stage writes a receipt, `metrics/mlflow_run.json` (the MLflow run ID),
 as a DVC-cached output: returning to settings already run restores that run's
 receipt instead of logging a duplicate. The cache is local, so a fresh clone
 logs such runs again.
+
+## Running the API
+
+```bash
+uv run hdb-resale serve                     # needs the pipeline's outputs
+```
+
+Then open http://127.0.0.1:8000/docs to try it in the browser, or:
+
+```bash
+curl -X POST http://127.0.0.1:8000/estimate -H "Content-Type: application/json" -d '{
+  "block": "406", "street": "Ang Mo Kio Ave 10", "flat_type": "2 ROOM",
+  "flat_model": "Improved", "floor": 2, "floor_area_sqm": 44, "asking_price": 330000
+}'
+```
+
+```json
+{
+  "estimate": 300000,
+  "price_range": {"low": 279000, "high": 319000, "share": 0.8},
+  "verdict": "high",
+  "location_level": "block",
+  "model": {"trained_up_to": "2026-09", "data_as_of": "2026-10-13"}
+}
+```
+
+`high` means above the usual range for similar flats, not overpriced
+([ADR-0009](docs/adr/0009-80-percent-price-range.md)). What you enter is not
+stored ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)).
 
 ## Data licence and attribution
 
