@@ -1,20 +1,28 @@
-"""The estimation API: the web layer over estimator.py, kept thin.
+"""The estimation API and its demo page: the web layer over estimator.py, kept thin.
 
-`uv run hdb-resale serve` starts it; http://127.0.0.1:8000/docs documents it and lets
-you try it. It stores no inputs (ADR-0010): each request leaves one log line of
+`uv run hdb-resale serve` starts it: http://127.0.0.1:8000 shows the demo page (web/),
+and http://127.0.0.1:8000/docs documents the API and lets you try it. It stores no inputs (ADR-0010): each request leaves one log line of
 technical facts, and errors are logged without their message, which could quote a value.
 """
 
 import logging
 import time
 import traceback
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from hdb_resale.estimator import CannotEstimateError, Estimate, Estimator, Flat
+from hdb_resale.estimator import (
+    CannotEstimateError,
+    Estimate,
+    Estimator,
+    Flat,
+    FormOptions,
+)
 
 logger = logging.getLogger("hdb_resale.api")
 
@@ -39,6 +47,7 @@ def create_app(estimator: Estimator | None = None) -> FastAPI:
         estimator: Default: the pipeline's outputs in the current folder.
     """
     estimator = estimator or Estimator.load()
+    options = estimator.form_options()
     app = FastAPI(
         title="Resale Flat Check",
         description=(
@@ -99,6 +108,13 @@ def create_app(estimator: Estimator | None = None) -> FastAPI:
         request.state.location_level = result.location_level
         return result
 
+    @app.get("/form-options")
+    def form_options() -> FormOptions:
+        """List the choices a form can offer, and the facts about the model."""
+        return options
+
+    # Last, since it answers every other address: the demo page and its files
+    app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))
     return app
 
 

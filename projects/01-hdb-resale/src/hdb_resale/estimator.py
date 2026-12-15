@@ -11,7 +11,7 @@ import pickle
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -33,6 +33,17 @@ Name = Annotated[
     StringConstraints(
         strip_whitespace=True, to_upper=True, min_length=1, max_length=60
     ),
+]
+
+
+FlatType = Literal[
+    "1 ROOM",
+    "2 ROOM",
+    "3 ROOM",
+    "4 ROOM",
+    "5 ROOM",
+    "EXECUTIVE",
+    "MULTI-GENERATION",
 ]
 
 
@@ -58,15 +69,7 @@ class Flat(BaseModel):
 
     block: Name
     street: Name = Field(description="Abbreviated as in HDB's data.")
-    flat_type: Literal[
-        "1 ROOM",
-        "2 ROOM",
-        "3 ROOM",
-        "4 ROOM",
-        "5 ROOM",
-        "EXECUTIVE",
-        "MULTI-GENERATION",
-    ]
+    flat_type: FlatType
     flat_model: Literal[*FLAT_MODEL_GROUPS]
     floor: int = Field(ge=1, le=60)
     # The sales since 2017 run from 31 to 367 sqm
@@ -113,6 +116,22 @@ class Estimate(BaseModel):
     location_level: Literal["block", "street", "town"] = Field(
         description="The finest location with recent sales: the coarser, the less"
         " precise the estimate."
+    )
+    model: ModelInfo
+
+
+class FormOptions(BaseModel):
+    """What a form needs to offer valid choices and to describe the model."""
+
+    places: dict[str, list[str]] = Field(description="Each known street's blocks.")
+    town: list[str]
+    flat_type: list[str]
+    flat_model: list[str]
+    share: float = Field(
+        description="Share of resale prices the range is meant to contain."
+    )
+    test_coverage: float = Field(
+        description="Share that really landed inside, on the test period."
     )
     model: ModelInfo
 
@@ -176,6 +195,18 @@ class Estimator:
             price_range=json.loads((folder / PRICE_RANGE).read_text()),
             places=json.loads((folder / PLACES).read_text()),
             data_as_of=date.fromisoformat(snapshot["accessed_at"][:10]),
+        )
+
+    def form_options(self) -> FormOptions:
+        """The choices for a form, and the facts to show next to the estimates."""
+        return FormOptions(
+            places={name: list(s["blocks"]) for name, s in self._places.items()},
+            town=sorted({street["town"] for street in self._places.values()}),
+            flat_type=get_args(FlatType),
+            flat_model=sorted(FLAT_MODEL_GROUPS),
+            share=self._range["share"],
+            test_coverage=self._range["test_coverage"],
+            model=self._info,
         )
 
     def estimate(self, flat: Flat) -> Estimate:

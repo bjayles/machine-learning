@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The browser may only load files from, and send data to, this same server -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Resale Flat Check</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="page.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Resale Flat Check</h1>
+      <p>Is the asking price in the usual range? For HDB resale flats in Singapore.</p>
+    </header>
+
+    <!-- method="post": if the script fails, the inputs still never end up in the URL -->
+    <form id="flat" method="post" autocomplete="off">
+      <label class="wide">Street
+        <input name="street" list="streets" required maxlength="60" placeholder="Start typing, e.g. ANG MO KIO AVE 10">
+        <datalist id="streets"></datalist>
+        <span class="error" data-for="street"></span>
+      </label>
+      <label>Block
+        <input name="block" list="blocks" required maxlength="60" placeholder="e.g. 406">
+        <datalist id="blocks"></datalist>
+        <span class="error" data-for="block"></span>
+      </label>
+      <label>Floor
+        <input name="floor" type="number" required min="1" max="60" placeholder="e.g. 8">
+        <span class="error" data-for="floor"></span>
+      </label>
+
+      <!-- Shown only when the API doesn't know the street or the block -->
+      <label data-extra="town" hidden>Town
+        <select name="town"><option value="">Choose</option></select>
+        <span class="error" data-for="town"></span>
+      </label>
+      <label data-extra="lease_start_year" hidden>Lease start year
+        <input name="lease_start_year" type="number" min="1960" placeholder="e.g. 1995">
+        <span class="error" data-for="lease_start_year"></span>
+      </label>
+
+      <label>Flat type
+        <select name="flat_type" required><option value="">Choose</option></select>
+        <span class="error" data-for="flat_type"></span>
+      </label>
+      <label>Flat model
+        <select name="flat_model" required><option value="">Choose</option></select>
+        <span class="error" data-for="flat_model"></span>
+      </label>
+      <label>Floor area (sqm)
+        <input name="floor_area_sqm" type="number" required min="30" max="370" step="any" placeholder="e.g. 92">
+        <span class="error" data-for="floor_area_sqm"></span>
+      </label>
+      <label>Asking price (S$, optional)
+        <input name="asking_price" type="number" min="1" max="100000000" step="any" placeholder="e.g. 650000">
+        <span class="error" data-for="asking_price"></span>
+      </label>
+
+      <button class="wide">Check</button>
+      <p class="wide error" id="problem" role="alert"></p>
+      <p class="wide note">The details you enter are not stored. We only log technical information, such as errors and response times.</p>
+    </form>
+
+    <section id="result" aria-live="polite" hidden>
+      <p id="verdict"></p>
+      <dl>
+        <div><dt>Estimate</dt><dd id="estimate"></dd></div>
+        <div><dt>Usual range</dt><dd id="range"></dd></div>
+      </dl>
+      <div id="scale" aria-hidden="true"><div id="band"></div><div id="asking"></div></div>
+      <p id="precision" class="note" hidden></p>
+      <p class="disclaimer">
+        Not affiliated with or endorsed by the Housing &amp; Development Board (HDB) or any Singapore government agency.
+        Estimates are statistical, based on past resale transactions, and are not valuations or financial advice.
+        For a valuation, consult a licensed valuer.
+        The usual range is designed to contain about <span data-info="share"></span> of sales of similar flats
+        (<span data-info="test_coverage"></span> in our latest test): a price outside it may still be justified by
+        things this tool can't see, such as renovation or view.
+      </p>
+    </section>
+
+    <footer>
+      <p>Not affiliated with or endorsed by the Housing &amp; Development Board (HDB) or any Singapore government agency. Not a valuation.</p>
+      <p>Data as of <span data-info="data_as_of"></span>. Model trained on resale transactions registered up to <span data-info="trained_up_to"></span>.</p>
+      <p>
+        Contains information from
+        <a href="https://data.gov.sg/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/view">Resale flat prices based on registration date from Jan-2017 onwards</a>
+        accessed on <span data-info="data_as_of"></span> from data.gov.sg (Housing &amp; Development Board), which is made available under the terms of the
+        <a href="https://data.gov.sg/open-data-licence">Singapore Open Data Licence version 1.0</a>.
+      </p>
+      <p><a href="https://github.com/bjayles/machine-learning/tree/main/projects/01-hdb-resale">How it works, and the code</a></p>
+    </footer>
+  </main>
+</body>
+</html>

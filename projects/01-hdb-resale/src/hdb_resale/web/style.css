@@ -1,0 +1,85 @@
+/* Resale Flat Check: one column, readable on a phone, light or dark like the device */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f5f4f0, #17191c);
+  --card: light-dark(#ffffff, #212429);
+  --text: light-dark(#22262b, #e9e8e4);
+  --soft: light-dark(#5d646c, #a5abb2);
+  --line: light-dark(#d5d3cc, #3c4148);
+  --accent: light-dark(#1f5f6b, #7cc4d1);
+  --on-accent: light-dark(#ffffff, #10262b);
+  --error: light-dark(#a3341f, #f0a08f);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+main { max-width: 40rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { margin: 0; font-size: 1.9rem; line-height: 1.2; }
+header p { margin: 0.4rem 0 1.5rem; color: var(--soft); }
+a { color: var(--accent); }
+
+form, #result {
+  padding: 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+/* Two fields per row, one on a narrow screen */
+form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.wide { grid-column: 1 / -1; }
+@media (max-width: 30rem) { form { grid-template-columns: 1fr; } }
+
+label { font-weight: 600; font-size: 0.92rem; }
+input, select {
+  display: block;
+  width: 100%;
+  height: 2.75rem;
+  margin-top: 0.3rem;
+  padding: 0 0.7rem;
+  background: var(--page);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+}
+button {
+  height: 2.9rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: wait; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.error { display: block; margin-top: 0.4rem; color: var(--error); font-size: 0.88rem; font-weight: 400; }
+.error:empty { display: none; }
+.note { margin: 0; color: var(--soft); font-size: 0.88rem; }
+
+#result { margin-top: 1.25rem; }
+#verdict { margin: 0 0 1rem; font-size: 1.3rem; font-weight: 600; line-height: 1.3; }
+dl { display: flex; flex-wrap: wrap; gap: 0.75rem 2.5rem; margin: 0; }
+dt { color: var(--soft); font-size: 0.88rem; }
+dd { margin: 0; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* The usual range as a band on a line, and the asking price as a mark */
+#scale { position: relative; height: 12px; margin: 1.5rem 0 1.25rem; background: var(--line); border-radius: 6px; }
+#band { position: absolute; height: 100%; background: var(--accent); border-radius: 6px; }
+#asking { position: absolute; top: -6px; width: 4px; height: 24px; margin-left: -2px; background: var(--text); border-radius: 2px; }
+
+.disclaimer { margin: 1rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 0.92rem; }
+footer { margin-top: 1.5rem; color: var(--soft); font-size: 0.85rem; }
+footer p { margin: 0 0 0.6rem; }
