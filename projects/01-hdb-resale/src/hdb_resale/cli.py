@@ -12,11 +12,12 @@ Subcommands (all but `ingest` and `gate` are pipeline stages, run by `dvc repro`
     backtest-baseline  Backtest the reference baseline on both periods.
     backtest-model     Backtest the model on both periods.
     evaluate           Score both backtests and check the good-enough threshold.
+    price-range        Build the price range to ship and measure its coverage.
     train              Fit the model to ship on the latest complete months.
     log                Log the run to MLflow and write its receipt.
     gate               Check this change's committed metrics against main's (see gate.py).
 
-Settings (the model's, the baseline's, the backtest's) come from params.yaml.
+Settings (the model's, the baseline's, the backtest's, the range's) come from params.yaml.
 
 Run `uv run hdb-resale --help` (or `... ingest --help`) to list them and their options.
 """
@@ -32,6 +33,7 @@ from hdb_resale.stages import (
     clean,
     evaluate,
     log,
+    price_range,
     train,
 )
 from hdb_resale.stages.common import CLEANED, RAW
@@ -43,6 +45,10 @@ STAGES = {
         "Backtest the reference baseline on both periods.",
     ),
     "backtest-model": (backtest_model, "Backtest the model on both periods."),
+    "price-range": (
+        price_range,
+        "Build the price range to ship and measure its coverage.",
+    ),
     "train": (train, "Fit the model to ship on the latest complete months."),
     "log": (log, "Log the run to MLflow and write its receipt."),
 }

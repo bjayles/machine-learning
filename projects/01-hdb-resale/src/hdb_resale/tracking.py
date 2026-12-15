@@ -1,6 +1,6 @@
 """Log one pipeline run to MLflow: its settings, scores, files and context.
 
-The `log` stage calls `log_run()` last, once `evaluate` and `train` are done (see
+The `log` stage calls `log_run()` last, once `evaluate`, `price-range` and `train` are done (see
 dvc.yaml). Where runs go is decided in project ADR-0007: a local SQLite file for the
 run records, the project's S3 prefix for the files. The standard MLFLOW_TRACKING_URI
 setting overrides the first, so moving to a server later changes no code.
@@ -25,6 +25,7 @@ def log_run(
     params: dict,
     summary: dict,
     windows: pd.DataFrame,
+    price_range: dict,
     artifacts: list[Path],
     tags: dict[str, str],
     patch: str = "",
@@ -39,6 +40,8 @@ def log_run(
             checks, as written by `evaluate()` to metrics/summary.json.
         windows: Scores per backtest window, as in metrics/windows.csv: one row per
             estimator, period and window, in month order.
+        price_range: The range shipped and its test coverage, as in
+            metrics/price_range.json.
         artifacts: Files to attach to the run (the model, the metrics files).
         tags: Context, such as the git commit and the snapshot's hash.
         patch: The uncommitted changes, from `uncommitted_patch()`; attached as
@@ -68,6 +71,12 @@ def log_run(
             }
         )
         mlflow.log_metrics(_summary_metrics(summary))
+        mlflow.log_metrics(
+            {
+                f"price_range.{name}": price_range[name]
+                for name in ("low", "high", "test_coverage")
+            }
+        )
         _log_windows(windows)
         for path in artifacts:
             mlflow.log_artifact(str(path))

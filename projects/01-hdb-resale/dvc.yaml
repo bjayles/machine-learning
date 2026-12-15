@@ -68,6 +68,19 @@ stages:
       - metrics/windows.csv:
           cache: false
 
+  price-range:
+    cmd: hdb-resale price-range
+    deps:
+      - data/predictions/model.parquet
+      - src/hdb_resale/stages/price_range.py
+      - src/hdb_resale/stages/common.py
+      - src/hdb_resale/price_range.py
+    params:
+      - price_range
+    metrics:
+      - metrics/price_range.json:
+          cache: false
+
   train:
     cmd: hdb-resale train
     deps:
@@ -91,6 +104,7 @@ stages:
     deps:
       - metrics/summary.json
       - metrics/windows.csv
+      - metrics/price_range.json
       - models/model.pkl
       - src/hdb_resale/stages/log.py
       - src/hdb_resale/stages/common.py
@@ -98,6 +112,7 @@ stages:
     params:
       - model
       - baseline
+      - price_range
       - backtest
     outs:
       - metrics/mlflow_run.json

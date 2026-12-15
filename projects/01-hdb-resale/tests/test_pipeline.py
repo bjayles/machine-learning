@@ -27,10 +27,19 @@ MONTHS = [f"2017-{m:02d}" for m in range(1, 11)]
 PARAMS = {
     "model": {"location": "block", "lease": "bands", "train_months": 3},
     "baseline": {"recent_months": 3},
+    "price_range": {"share": 0.8, "months": 1},
     "backtest": {"n_windows": 2},
 }
 
-STAGES = ["clean", "backtest-baseline", "backtest-model", "evaluate", "train", "log"]
+STAGES = [
+    "clean",
+    "backtest-baseline",
+    "backtest-model",
+    "evaluate",
+    "price-range",
+    "train",
+    "log",
+]
 
 
 def run(*command: str) -> None:
@@ -116,6 +125,11 @@ def test_pipeline_runs_end_to_end_and_writes_every_output(ran):
     assert set(summary) == {"model", "baseline", "good_enough"}
     assert (project / "metrics/windows.csv").exists()
 
+    # The range to ship, as multiples of the estimate, and its coverage per test month
+    shipped = json.loads((project / "metrics/price_range.json").read_text())
+    assert shipped["low"] <= shipped["high"]
+    assert len(shipped["test_coverage_by_month"]) == 2
+
     # The shipped model loads and estimates a flat it hasn't seen the price of
     with open(project / "models/model.pkl", "rb") as f:
         model = pickle.load(f)
@@ -138,4 +152,9 @@ def test_log_records_the_run_and_writes_its_receipt(ran):
     assert run_.data.params["model.train_months"] == "3"
     # No patch: nothing was uncommitted
     artifacts = {a.path for a in MlflowClient().list_artifacts(run_.info.run_id)}
-    assert artifacts == {"model.pkl", "summary.json", "windows.csv"}
+    assert artifacts == {
+        "model.pkl",
+        "summary.json",
+        "windows.csv",
+        "price_range.json",
+    }
