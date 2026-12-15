@@ -49,8 +49,8 @@ stages:
       size: 706
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 697817009e3b24446129a036514ea697
-      size: 1198
+      md5: 7107fbba6c347b93b0cab3dceaa3f195
+      size: 1245
     params:
       params.yaml:
         backtest:
@@ -87,8 +87,8 @@ stages:
       size: 774
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 697817009e3b24446129a036514ea697
-      size: 1198
+      md5: 7107fbba6c347b93b0cab3dceaa3f195
+      size: 1245
     params:
       params.yaml:
         backtest:
@@ -119,8 +119,8 @@ stages:
       size: 5002
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 697817009e3b24446129a036514ea697
-      size: 1198
+      md5: 7107fbba6c347b93b0cab3dceaa3f195
+      size: 1245
     - path: src/hdb_resale/stages/evaluate.py
       hash: md5
       md5: e1fd5cae6f2014987a0b87c0fa95c781
@@ -155,8 +155,8 @@ stages:
       size: 3398
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 697817009e3b24446129a036514ea697
-      size: 1198
+      md5: 7107fbba6c347b93b0cab3dceaa3f195
+      size: 1245
     - path: src/hdb_resale/stages/train.py
       hash: md5
       md5: e1968c969fac60e9196fe2e55befccde
@@ -179,6 +179,10 @@ stages:
   log:
     cmd: hdb-resale log
     deps:
+    - path: metrics/price_range.json
+      hash: md5
+      md5: a38cfc291770c38ecffcffb801f40163
+      size: 462
     - path: metrics/summary.json
       hash: md5
       md5: d8db5ee9a22f3c03a0e0acc872b31f61
@@ -193,16 +197,16 @@ stages:
       size: 510485
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 697817009e3b24446129a036514ea697
-      size: 1198
+      md5: 7107fbba6c347b93b0cab3dceaa3f195
+      size: 1245
     - path: src/hdb_resale/stages/log.py
       hash: md5
-      md5: d869d6f69e8c6148c1acbe75dbdf2fcf
-      size: 2686
+      md5: 71c31c9df36b77269cbfd607ea5aed3d
+      size: 2773
     - path: src/hdb_resale/tracking.py
       hash: md5
-      md5: f8699f638f67047b02d364067449f6b0
-      size: 6179
+      md5: 33e6f44d26a0021a6da3eaa18a5fe1c2
+      size: 6507
     params:
       params.yaml:
         backtest:
@@ -213,8 +217,40 @@ stages:
           location: block
           lease: bands
           train_months: 24
+        price_range:
+          share: 0.8
+          months: 3
     outs:
     - path: metrics/mlflow_run.json
       hash: md5
-      md5: 06a9281541e92a679e61328789f9ed32
+      md5: 0b84e8faf22e31aa8f87855b0a8da425
       size: 58
+  price-range:
+    cmd: hdb-resale price-range
+    deps:
+    - path: data/predictions/model.parquet
+      hash: md5
+      md5: 02054fa8160c478ac7ca5ddb5d92150e
+      size: 1080518
+    - path: src/hdb_resale/price_range.py
+      hash: md5
+      md5: 2ab79fd0ee066f447179706ed9154c94
+      size: 3776
+    - path: src/hdb_resale/stages/common.py
+      hash: md5
+      md5: 7107fbba6c347b93b0cab3dceaa3f195
+      size: 1245
+    - path: src/hdb_resale/stages/price_range.py
+      hash: md5
+      md5: 1ba6724f566c43768f97609ba3cf55ae
+      size: 809
+    params:
+      params.yaml:
+        price_range:
+          share: 0.8
+          months: 3
+    outs:
+    - path: metrics/price_range.json
+      hash: md5
+      md5: a38cfc291770c38ecffcffb801f40163
+      size: 462

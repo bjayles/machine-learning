@@ -10,6 +10,7 @@ import yaml
 
 from hdb_resale.stages.common import (
     MODEL,
+    PRICE_RANGE,
     RAW,
     RECEIPT,
     SNAPSHOT,
@@ -50,7 +51,8 @@ def run(params_path: Path) -> None:
         params=load_params(params_path),
         summary=json.loads(SUMMARY.read_text()),
         windows=pd.read_csv(WINDOWS),
-        artifacts=[MODEL, SUMMARY, WINDOWS],
+        price_range=json.loads(PRICE_RANGE.read_text()),
+        artifacts=[MODEL, SUMMARY, WINDOWS, PRICE_RANGE],
         tags=_context(patch, snapshot),
         patch=patch,
         # MLflow's standard setting wins, so a server needs no code change (ADR-0007)

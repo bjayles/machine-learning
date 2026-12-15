@@ -1,5 +1,5 @@
 # The recipe's settings (hyperparameters), read by the pipeline stages in dvc.yaml.
-# Chosen on the validation period (notebooks 02-04); each stage reruns only when
+# Chosen on the validation period (notebooks 02-04, ADR-0009); each stage reruns only when
 # the sections it lists change.
 
 model:                # HedonicRegression, read by `backtest-model` and `train`
@@ -9,6 +9,10 @@ model:                # HedonicRegression, read by `backtest-model` and `train`
 
 baseline:             # the reference for "at most half the baseline's error"
   recent_months: 6    # median of the latest 6 months' sales (notebook 02)
+
+price_range:          # the range around each estimate (ADR-0009)
+  share: 0.8          # meant to contain 8 in 10 resale prices
+  months: 3           # from the errors of the latest 3 months
 
 backtest:
   n_windows: 12       # test months per period (validation, then test)
