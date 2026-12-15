@@ -17,11 +17,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The `log` stage only: `pip install hdb-resale[tracking]` to run the whole pipeline;
-# the API (step 6) installs plain hdb-resale, without MLflow
+# The `log` stage only: `pip install hdb-resale[tracking]` to run the whole pipeline
 tracking = [
     "boto3>=1.43.106",
     "mlflow>=3.18.1",
+]
+# The estimation API only: `pip install hdb-resale[api]` to serve it, without MLflow
+api = [
+    "fastapi>=0.168.0",
+    "uvicorn>=0.56.0",
 ]
 
 [project.scripts]
@@ -33,9 +37,11 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    # This project with its tracking extra, so a plain `uv sync` can run every stage
-    "hdb-resale[tracking]",
+    # This project with its extras, so a plain `uv sync` runs every stage and the API
+    "hdb-resale[api,tracking]",
     "dvc[s3]>=3.67.1",
+    # FastAPI's test client
+    "httpx2>=2.18.1",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.0",
