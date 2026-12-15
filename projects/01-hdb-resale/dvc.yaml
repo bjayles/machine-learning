@@ -81,6 +81,17 @@ stages:
       - metrics/price_range.json:
           cache: false
 
+  # The API's lookup table, shipped with the model (ADR-0010)
+  places:
+    cmd: hdb-resale places
+    deps:
+      - data/interim/resale.parquet
+      - src/hdb_resale/stages/places.py
+      - src/hdb_resale/stages/common.py
+      - src/hdb_resale/places.py
+    outs:
+      - models/places.json
+
   train:
     cmd: hdb-resale train
     deps:

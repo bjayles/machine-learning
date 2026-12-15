@@ -7,6 +7,7 @@ import yaml
 
 RAW = Path("data/raw/resale.csv")
 SNAPSHOT = Path("data/raw/resale.csv.dvc")
+SNAPSHOT_INFO = Path("data/raw/snapshot.json")
 CLEANED = Path("data/interim/resale.parquet")
 MODEL_PREDICTIONS = Path("data/predictions/model.parquet")
 BASELINE_PREDICTIONS = Path("data/predictions/baseline.parquet")
@@ -14,6 +15,7 @@ SUMMARY = Path("metrics/summary.json")
 WINDOWS = Path("metrics/windows.csv")
 PRICE_RANGE = Path("metrics/price_range.json")
 MODEL = Path("models/model.pkl")
+PLACES = Path("models/places.json")
 RECEIPT = Path("metrics/mlflow_run.json")
 
 

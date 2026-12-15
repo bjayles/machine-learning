@@ -49,8 +49,8 @@ stages:
       size: 706
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 7107fbba6c347b93b0cab3dceaa3f195
-      size: 1245
+      md5: 4fda75561b724951e990875e87d82d10
+      size: 1328
     params:
       params.yaml:
         backtest:
@@ -75,8 +75,8 @@ stages:
       size: 4889
     - path: src/hdb_resale/models.py
       hash: md5
-      md5: 193701952d7a90919aae6e9d844b2f6b
-      size: 7583
+      md5: 74b2a157d852c72004f80658e331fc01
+      size: 8800
     - path: src/hdb_resale/schemas.py
       hash: md5
       md5: 18217a49fb672e58bbe614f9a52bde6a
@@ -87,8 +87,8 @@ stages:
       size: 774
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 7107fbba6c347b93b0cab3dceaa3f195
-      size: 1245
+      md5: 4fda75561b724951e990875e87d82d10
+      size: 1328
     params:
       params.yaml:
         backtest:
@@ -119,8 +119,8 @@ stages:
       size: 5002
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 7107fbba6c347b93b0cab3dceaa3f195
-      size: 1245
+      md5: 4fda75561b724951e990875e87d82d10
+      size: 1328
     - path: src/hdb_resale/stages/evaluate.py
       hash: md5
       md5: e1fd5cae6f2014987a0b87c0fa95c781
@@ -147,16 +147,16 @@ stages:
       size: 4889
     - path: src/hdb_resale/models.py
       hash: md5
-      md5: 193701952d7a90919aae6e9d844b2f6b
-      size: 7583
+      md5: 74b2a157d852c72004f80658e331fc01
+      size: 8800
     - path: src/hdb_resale/schemas.py
       hash: md5
       md5: 18217a49fb672e58bbe614f9a52bde6a
       size: 3398
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 7107fbba6c347b93b0cab3dceaa3f195
-      size: 1245
+      md5: 4fda75561b724951e990875e87d82d10
+      size: 1328
     - path: src/hdb_resale/stages/train.py
       hash: md5
       md5: e1968c969fac60e9196fe2e55befccde
@@ -197,8 +197,8 @@ stages:
       size: 510485
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 7107fbba6c347b93b0cab3dceaa3f195
-      size: 1245
+      md5: 4fda75561b724951e990875e87d82d10
+      size: 1328
     - path: src/hdb_resale/stages/log.py
       hash: md5
       md5: 71c31c9df36b77269cbfd607ea5aed3d
@@ -223,7 +223,7 @@ stages:
     outs:
     - path: metrics/mlflow_run.json
       hash: md5
-      md5: 0b84e8faf22e31aa8f87855b0a8da425
+      md5: a20ea0280d587bb69996279d33d3311a
       size: 58
   price-range:
     cmd: hdb-resale price-range
@@ -238,8 +238,8 @@ stages:
       size: 3776
     - path: src/hdb_resale/stages/common.py
       hash: md5
-      md5: 7107fbba6c347b93b0cab3dceaa3f195
-      size: 1245
+      md5: 4fda75561b724951e990875e87d82d10
+      size: 1328
     - path: src/hdb_resale/stages/price_range.py
       hash: md5
       md5: 1ba6724f566c43768f97609ba3cf55ae
@@ -254,3 +254,27 @@ stages:
       hash: md5
       md5: a38cfc291770c38ecffcffb801f40163
       size: 462
+  places:
+    cmd: hdb-resale places
+    deps:
+    - path: data/interim/resale.parquet
+      hash: md5
+      md5: eebe2630d9100ef2439cb93ca974e442
+      size: 2644561
+    - path: src/hdb_resale/places.py
+      hash: md5
+      md5: 2e9a42f7bf307bb91b3163cc8ce4bbff
+      size: 1346
+    - path: src/hdb_resale/stages/common.py
+      hash: md5
+      md5: 4fda75561b724951e990875e87d82d10
+      size: 1328
+    - path: src/hdb_resale/stages/places.py
+      hash: md5
+      md5: 46bcdbee08804fd961ef1f4e21ca1007
+      size: 600
+    outs:
+    - path: models/places.json
+      hash: md5
+      md5: 1f12b4b2ed942ffb753214e804af08f5
+      size: 195081

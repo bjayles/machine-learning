@@ -9,11 +9,13 @@ import json
 import pickle
 import subprocess
 import sys
+from datetime import date
 from unittest.mock import patch
 
 import pandas as pd
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 from mlflow.tracking import MlflowClient
 
 from hdb_resale.cli import main
@@ -37,6 +39,7 @@ STAGES = [
     "backtest-model",
     "evaluate",
     "price-range",
+    "places",
     "train",
     "log",
 ]
@@ -63,7 +66,13 @@ def project(tmp_path, monkeypatch):
     folder = tmp_path / "project"
     (folder / "data/raw").mkdir(parents=True)
     sales = [
-        {"month": month, "town": town, "floor_area_sqm": sqm, "resale_price": price}
+        {
+            "month": month,
+            "town": town,
+            "street_name": f"{town} ST 1",
+            "floor_area_sqm": sqm,
+            "resale_price": price,
+        }
         for month in MONTHS
         for town, sqm, price in [
             ("ANG MO KIO", 44.0, 230_000.0),
@@ -73,6 +82,9 @@ def project(tmp_path, monkeypatch):
         ]
     ]
     make_raw(*sales).to_csv(folder / "data/raw/resale.csv", index=False)
+    (folder / "data/raw/snapshot.json").write_text(
+        json.dumps({"accessed_at": "2017-10-05T02:51:21+00:00"})
+    )
     (folder / "params.yaml").write_text(yaml.safe_dump(PARAMS))
 
     # What `dvc add` and `dvc repro` record about the snapshot: the same hash
@@ -130,12 +142,45 @@ def test_pipeline_runs_end_to_end_and_writes_every_output(ran):
     assert shipped["low"] <= shipped["high"]
     assert len(shipped["test_coverage_by_month"]) == 2
 
+    # The table the API looks places up in
+    places = json.loads((project / "models/places.json").read_text())
+    assert set(places) == {"ANG MO KIO ST 1", "BEDOK ST 1"}
+
     # The shipped model loads and estimates a flat it hasn't seen the price of
     with open(project / "models/model.pkl", "rb") as f:
         model = pickle.load(f)
     # A flat from the latest month, as a buyer would ask (older months are unknown)
     flats = pd.read_parquet(project / "data/interim/resale.parquet").tail(1)
     assert model.predict(flats.drop(columns="resale_price")).iloc[0] > 0
+
+
+def test_serve_answers_from_what_the_pipeline_wrote(ran):
+    # The sales' leases had 61 years left: set a start year that leaves as many today
+    places = json.loads((ran / "models/places.json").read_text())
+    places["BEDOK ST 1"]["blocks"]["406"] = date.today().year - 37
+    (ran / "models/places.json").write_text(json.dumps(places))
+
+    # Everything but the network: uvicorn is handed the app, and we call it directly
+    with patch("uvicorn.run") as start:
+        run("serve", "--port", "8123")
+    assert start.call_args.kwargs == {"port": 8123, "access_log": False}
+    reply = TestClient(start.call_args.args[0]).post(
+        "/estimate",
+        json={
+            "block": "406",
+            "street": "BEDOK ST 1",
+            "flat_type": "2 ROOM",
+            "flat_model": "Improved",
+            "floor": 11,
+            "floor_area_sqm": 44,
+        },
+    )
+
+    assert reply.json()["estimate"] == 250_000
+    assert reply.json()["model"] == {
+        "trained_up_to": "2017-09",
+        "data_as_of": "2017-10-05",
+    }
 
 
 def test_log_records_the_run_and_writes_its_receipt(ran):

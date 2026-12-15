@@ -103,6 +103,29 @@ class HedonicRegression:
             estimates[~known] = self.coarser_.predict(test[~known])
         return estimates
 
+    def location_level(self, test: pd.DataFrame) -> pd.Series:
+        """The finest location each estimate uses: "block", "street" or "town"."""
+        if self.location not in COARSER:
+            return pd.Series(self.location, index=test.index)
+        known = self._place(test).isin(self.known_places_)
+        return self.coarser_.location_level(test).mask(known, self.location)
+
+    def unseen(self, test: pd.DataFrame) -> list[str]:
+        """The characteristics with a value no training sale had.
+
+        The model has no level for such a value and would silently treat it as the
+        reference one (a 60th floor as a 1st), so check before trusting an estimate.
+        Months and places are left out: `predict()` handles new ones.
+        """
+        features = self._features(test)
+        seen = dict(zip(self._categories(), self._encoder().categories_, strict=True))
+        handled = {"month", *LOCATION_LEVELS[self.location]}
+        return [
+            name
+            for name, values in seen.items()
+            if name not in handled and not features[name].isin(values).all()
+        ]
+
     def effects(self, feature: str) -> pd.Series:
         """Each value's price multiplier against the feature's reference value.
 
@@ -117,10 +140,7 @@ class HedonicRegression:
         levels = coefficients[coefficients.index.str.startswith(prefix)]
         levels.index = levels.index.str.removeprefix(prefix)
 
-        encoder = self.pipeline_.named_steps["features"].named_transformers_[
-            "categories"
-        ]
-        reference = encoder.categories_[self._categories().index(feature)][0]
+        reference = self._encoder().categories_[self._categories().index(feature)][0]
         return np.exp(pd.concat([pd.Series({reference: 0.0}), levels]))
 
     def price_index(self) -> pd.Series:
@@ -131,6 +151,10 @@ class HedonicRegression:
         index = self.effects("month")
         index.index = pd.PeriodIndex(index.index, freq="M")
         return index
+
+    def _encoder(self) -> OneHotEncoder:
+        """The fitted encoder, which knows each category's training values."""
+        return self.pipeline_.named_steps["features"].named_transformers_["categories"]
 
     def _categories(self) -> list[str]:
         """The one-hot encoded features: lease bands unless linear, plus the location."""

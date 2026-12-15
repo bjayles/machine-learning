@@ -6,15 +6,17 @@ what was typed (which subcommand, which options) and calls the matching function
 elsewhere. Each pipeline stage's own work lives in `stages/`, which is what dvc.yaml
 tracks, so editing this file never makes DVC rerun the pipeline.
 
-Subcommands (all but `ingest` and `gate` are pipeline stages, run by `dvc repro`, see dvc.yaml):
+Subcommands (all but `ingest`, `gate` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
     ingest             Download a full snapshot of the resale dataset (see ingest.py).
     clean              Clean the raw snapshot into data/interim (see stages/clean.py).
     backtest-baseline  Backtest the reference baseline on both periods.
     backtest-model     Backtest the model on both periods.
     evaluate           Score both backtests and check the good-enough threshold.
     price-range        Build the price range to ship and measure its coverage.
+    places             List the streets and blocks the API looks up.
     train              Fit the model to ship on the latest complete months.
     log                Log the run to MLflow and write its receipt.
+    serve              Run the estimation API on this machine (see api.py).
     gate               Check this change's committed metrics against main's (see gate.py).
 
 Settings (the model's, the baseline's, the backtest's, the range's) come from params.yaml.
@@ -33,6 +35,7 @@ from hdb_resale.stages import (
     clean,
     evaluate,
     log,
+    places,
     price_range,
     train,
 )
@@ -94,6 +97,11 @@ def main() -> None:
         "evaluate", help="Score both backtests and check the good-enough threshold."
     )
 
+    # hdb-resale places: reads the cleaned table only, no settings
+    subcommands.add_parser(
+        "places", help="List the streets and blocks the API looks up."
+    )
+
     # The other stages: fixed paths (dvc.yaml lists them), settings from params.yaml
     for name, (_, help_text) in STAGES.items():
         stage_parser = subcommands.add_parser(name, help=help_text)
@@ -103,6 +111,14 @@ def main() -> None:
             default=Path("params.yaml"),
             help="Settings file (default: params.yaml).",
         )
+
+    # hdb-resale serve: not a stage, it runs until stopped
+    serve_parser = subcommands.add_parser(
+        "serve", help="Run the estimation API on this machine."
+    )
+    serve_parser.add_argument(
+        "--port", type=int, default=8000, help="Port to listen on (default: 8000)."
+    )
 
     # hdb-resale gate: not a stage, it judges the stages' committed outputs
     gate_parser = subcommands.add_parser(
@@ -128,8 +144,24 @@ def main() -> None:
         clean.run(args.raw, args.out)
     elif args.command == "evaluate":
         evaluate.run()
+    elif args.command == "places":
+        places.run()
+    elif args.command == "serve":
+        _serve(args.port)
     elif args.command == "gate":
         gate.run(args.base, args.accept_regression)
     else:
         stage, _ = STAGES[args.command]
         stage.run(args.params)
+
+
+def _serve(port: int) -> None:
+    """Start the API, whose web libraries are an optional dependency."""
+    try:
+        from hdb_resale.api import serve
+    except ModuleNotFoundError as missing:
+        raise SystemExit(
+            f"`hdb-resale serve` needs the api extra ({missing.name} is missing):"
+            " install hdb-resale[api]"
+        ) from missing
+    serve(port)
