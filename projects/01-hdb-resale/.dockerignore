@@ -1,0 +1,13 @@
+# Nothing enters the image unless listed here: new files (data, credentials, notebooks)
+# stay out by default
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!models/model.pkl
+!models/places.json
+!metrics/price_range.json
+!data/raw/snapshot.json
+**/__pycache__
+**/.DS_Store

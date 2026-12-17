@@ -118,13 +118,19 @@ def create_app(estimator: Estimator | None = None) -> FastAPI:
     return app
 
 
-def serve(port: int) -> None:
-    """Run the API on this machine only, until stopped."""
+def serve(host: str, port: int) -> None:
+    """Run the API until stopped.
+
+    Args:
+        host: Who may connect: 127.0.0.1 for this machine only, 0.0.0.0 for anyone who
+            can reach it (needed in a container, where even its host is an outsider).
+        port: Port to listen on.
+    """
     import uvicorn
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     # Uvicorn's own access log holds the visitor's IP address and the raw URL
-    uvicorn.run(create_app(), port=port, access_log=False)
+    uvicorn.run(create_app(), host=host, port=port, access_log=False)
 
 
 def _errors(status: int, errors: list[FieldError]) -> JSONResponse:

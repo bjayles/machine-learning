@@ -117,6 +117,11 @@ def main() -> None:
         "serve", help="Run the estimation API on this machine."
     )
     serve_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Address to listen on (default: 127.0.0.1, this machine only).",
+    )
+    serve_parser.add_argument(
         "--port", type=int, default=8000, help="Port to listen on (default: 8000)."
     )
 
@@ -147,7 +152,7 @@ def main() -> None:
     elif args.command == "places":
         places.run()
     elif args.command == "serve":
-        _serve(args.port)
+        _serve(args.host, args.port)
     elif args.command == "gate":
         gate.run(args.base, args.accept_regression)
     else:
@@ -155,7 +160,7 @@ def main() -> None:
         stage.run(args.params)
 
 
-def _serve(port: int) -> None:
+def _serve(host: str, port: int) -> None:
     """Start the API, whose web libraries are an optional dependency."""
     try:
         from hdb_resale.api import serve
@@ -164,4 +169,4 @@ def _serve(port: int) -> None:
             f"`hdb-resale serve` needs the api extra ({missing.name} is missing):"
             " install hdb-resale[api]"
         ) from missing
-    serve(port)
+    serve(host, port)
