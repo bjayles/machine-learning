@@ -163,7 +163,12 @@ def test_serve_answers_from_what_the_pipeline_wrote(ran):
     # Everything but the network: uvicorn is handed the app, and we call it directly
     with patch("uvicorn.run") as start:
         run("serve", "--port", "8123")
-    assert start.call_args.kwargs == {"port": 8123, "access_log": False}
+    # This machine only, unless told otherwise
+    assert start.call_args.kwargs == {
+        "host": "127.0.0.1",
+        "port": 8123,
+        "access_log": False,
+    }
     reply = TestClient(start.call_args.args[0]).post(
         "/estimate",
         json={

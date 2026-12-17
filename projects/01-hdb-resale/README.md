@@ -374,6 +374,20 @@ curl -X POST http://127.0.0.1:8000/estimate -H "Content-Type: application/json" 
 ([ADR-0009](docs/adr/0009-80-percent-price-range.md)). What you enter is not
 stored ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)).
 
+### In a container
+
+The [Dockerfile](Dockerfile) seals the demo, its API and the model in one image,
+which runs the same way on any machine, with neither AWS access nor the network:
+
+```bash
+docker build -t resale-flat-check .         # needs the pipeline's outputs
+docker run --rm -p 8000:8000 resale-flat-check
+```
+
+Only what the server needs goes in: no raw data, training tools or credentials
+([.dockerignore](.dockerignore) lists what may enter). The server runs under an
+account that can't change the files.
+
 ## Data licence and attribution
 
 Contains information from *Resale flat prices based on registration date
