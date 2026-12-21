@@ -33,7 +33,10 @@ data "aws_caller_identity" "current" {}
 
 locals {
   name = "hdb-resale-demo"
-  repo = "bjayles/machine-learning"
+  # This repo as GitHub identifies it to AWS: names plus permanent IDs, so that nobody can
+  # take over the role by reusing the names. From:
+  # gh api repos/bjayles/machine-learning/actions/oidc/customization/sub
+  repo = "bjayles@252970723/machine-learning@1354175265"
 }
 
 # --- Image repository: where the demo's images are stored, one per release
