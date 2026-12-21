@@ -1,6 +1,6 @@
 # CI for projects/01-hdb-resale: lint, tests and, on PRs, the model-quality gate, when
-# a PR or push to main touches the project. Checks only, never fixes: a failure
-# names what to fix locally.
+# a PR or push to main touches the project; then the demo's image is built and tried.
+# Checks only, never fixes: a failure names what to fix locally.
 #
 # The path filter lives in the first step, not under `on:`: a workflow that never
 # starts leaves a required check waiting forever, blocking unrelated PRs. This job
@@ -32,6 +32,8 @@ jobs:
   # Named after the project: branch protection requires checks by job name
   hdb-resale:
     runs-on: ubuntu-latest
+    outputs:
+      project: ${{ steps.changes.outputs.project }}  # did the project change?
     steps:
       # Actions pinned by commit SHA (a tag can be moved), version in the comment
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -98,3 +100,24 @@ jobs:
           else
             uv run hdb-resale gate --base "$BASE"
           fi
+
+  # Does the demo's image still build, start and answer? Otherwise a broken Dockerfile
+  # would only show at the next release. The model inside is a tiny one, trained on fake
+  # sales by this PR's own code: no real data or AWS access needed.
+  hdb-resale-image:
+    needs: hdb-resale
+    if: needs.hdb-resale.outputs.project == 'true'
+    # An arm64 machine, like the deployment's
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # nothing here pushes to git
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: projects/01-hdb-resale/uv.lock
+      - name: Install
+        run: uv sync --locked
+      - name: Build the image and ask it for an estimate
+        run: uv run python tests/check_image.py

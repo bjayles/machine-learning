@@ -400,6 +400,10 @@ Only what the server needs goes in: no raw data, training tools or credentials
 ([.dockerignore](.dockerignore) lists what may enter). The server runs under an
 account that can't change the files.
 
+On every PR that touches the project, CI builds this image around a tiny model
+trained on fake sales, and checks that it starts and answers. To run the same check
+locally: `uv run python tests/check_image.py`.
+
 ### On AWS
 
 Publishing a [release](https://github.com/bjayles/machine-learning/releases)

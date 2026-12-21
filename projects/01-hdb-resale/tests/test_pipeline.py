@@ -9,7 +9,6 @@ import json
 import pickle
 import subprocess
 import sys
-from datetime import date
 from unittest.mock import patch
 
 import pandas as pd
@@ -20,18 +19,7 @@ from mlflow.tracking import MlflowClient
 
 from hdb_resale.cli import main
 
-from factories import make_raw
-
-# Ten months: 3 to train on, 2 windows for each period, the last month incomplete
-MONTHS = [f"2017-{m:02d}" for m in range(1, 11)]
-
-# Settings shaped like params.yaml, scaled down to the tiny snapshot
-PARAMS = {
-    "model": {"location": "block", "lease": "bands", "train_months": 3},
-    "baseline": {"recent_months": 3},
-    "price_range": {"share": 0.8, "months": 1},
-    "backtest": {"n_windows": 2},
-}
+from factories import renew_lease, write_tiny_project
 
 STAGES = [
     "clean",
@@ -64,28 +52,7 @@ def project(tmp_path, monkeypatch):
     MLflow logs to a throwaway store and folder next to it, never to S3.
     """
     folder = tmp_path / "project"
-    (folder / "data/raw").mkdir(parents=True)
-    sales = [
-        {
-            "month": month,
-            "town": town,
-            "street_name": f"{town} ST 1",
-            "floor_area_sqm": sqm,
-            "resale_price": price,
-        }
-        for month in MONTHS
-        for town, sqm, price in [
-            ("ANG MO KIO", 44.0, 230_000.0),
-            ("ANG MO KIO", 67.0, 330_000.0),
-            ("BEDOK", 44.0, 250_000.0),
-            ("BEDOK", 67.0, 360_000.0),
-        ]
-    ]
-    make_raw(*sales).to_csv(folder / "data/raw/resale.csv", index=False)
-    (folder / "data/raw/snapshot.json").write_text(
-        json.dumps({"accessed_at": "2017-10-05T02:51:21+00:00"})
-    )
-    (folder / "params.yaml").write_text(yaml.safe_dump(PARAMS))
+    write_tiny_project(folder)
 
     # What `dvc add` and `dvc repro` record about the snapshot: the same hash
     snapshot = {"path": "data/raw/resale.csv", "md5": "5a1e"}
@@ -155,10 +122,7 @@ def test_pipeline_runs_end_to_end_and_writes_every_output(ran):
 
 
 def test_serve_answers_from_what_the_pipeline_wrote(ran):
-    # The sales' leases had 61 years left: set a start year that leaves as many today
-    places = json.loads((ran / "models/places.json").read_text())
-    places["BEDOK ST 1"]["blocks"]["406"] = date.today().year - 37
-    (ran / "models/places.json").write_text(json.dumps(places))
+    renew_lease(ran)
 
     # Everything but the network: uvicorn is handed the app, and we call it directly
     with patch("uvicorn.run") as start:
