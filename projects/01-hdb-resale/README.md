@@ -4,8 +4,9 @@
 a package, one command rebuilds everything from the data snapshot, every run
 is logged to MLflow, and on every PR, CI runs the tests and blocks any change
 that makes the model worse. Step 6 (FastAPI + live demo) is in progress: a
-demo page and its API return an estimate, a price range and a verdict, on your
-own machine for now ([try it](#running-the-demo-and-its-api)). The current model, a hedonic regression with
+demo page and its API return an estimate, a price range and a verdict. They run
+on AWS Lambda with restricted access, and on your own machine
+([how](#running-the-demo-and-its-api)). The current model, a hedonic regression with
 block-level location, is within 3.1% of the resale price for half of the test
 sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
@@ -154,6 +155,8 @@ flowchart LR
     ci["<b>CI</b> on every PR<br/>lint, tests, quality gate · step 5"]
     api["<b>API</b>: FastAPI<br/>estimate, price range, verdict · step 6"]
     demo["<b>Demo page</b> · step 6"]
+    release[("<b>Release</b><br/>code + model, one name · step 6")]
+    aws["<b>AWS Lambda</b><br/>runs the image, access restricted · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
     mon["<b>Monitoring</b><br/>estimates vs new sales · step 7"]
 
@@ -161,7 +164,8 @@ flowchart LR
     code --> pipe
     pipe --> model --> mlflow
     code & pipe --> ci
-    model & code --> api
+    model & code --> release
+    release -- "deployed by CI" --> aws --> api
     api --> demo -.-> buyer
     src -. "new sales" .-> mon
     api -.-> mon
@@ -183,10 +187,11 @@ the map grows with the roadmap. The pipeline's inside is in
 | Geocoding via OneMap (separate terms and account) | 2: deferred, revisit if new blocks become a larger share |
 | MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), revisit at 7 |
 | Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), revisit at 6–7 |
-| Releases: what makes a run official (from committed code, passing the quality gate, run by CI once CI reruns the pipeline) and how it is named (git tag, MLflow Model Registry), so one name pins the commit, the run and the model | 6–7 |
+| Releases: how one name pins the code, the data and the model | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)), automated at 7 |
 | Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), revisit at 7 |
 | Inputs the API asks for, and what it logs | 6: decided ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)) |
-| Who can access the demo, and the final legal check | 6 |
+| Where the demo runs, and who can access it | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)) |
+| Final legal check | 6 |
 | Keeping the monthly schedule running long term | 7 |
 
 ## Decisions
@@ -201,6 +206,7 @@ the map grows with the roadmap. The pipeline's inside is in
 - [ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md): the quality gate checks the committed metrics; CI doesn't rerun the pipeline
 - [ADR-0009](docs/adr/0009-80-percent-price-range.md): an 80% price range, refreshed monthly from the model's latest errors
 - [ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md): the API looks up what it can, refuses what it can't estimate, and stores no inputs
+- [ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md): the demo runs on AWS Lambda, locked, and each release deploys itself
 
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
@@ -387,6 +393,15 @@ docker run --rm -p 8000:8000 resale-flat-check
 Only what the server needs goes in: no raw data, training tools or credentials
 ([.dockerignore](.dockerignore) lists what may enter). The server runs under an
 account that can't change the files.
+
+### On AWS
+
+Publishing a [release](https://github.com/bjayles/machine-learning/releases)
+deploys it to AWS Lambda: CI builds the image from the release's files, then checks
+that it answers. Terraform describes the AWS resources, and no AWS key is stored
+anywhere. Access is restricted, and the demo can be shown live on request
+([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md),
+[setup and commands](infra/README.md)).
 
 ## Data licence and attribution
 
