@@ -22,6 +22,12 @@ monthly retraining.
 > or any Singapore government agency. Estimates are statistical, not
 > valuations, and not financial advice.
 
+![Recording of the demo page. A flat's details are typed in with an asking price of S$330,000: the page answers that it is above the usual range for similar flats, S$279,000 to S$319,000, around an estimate of S$300,000. With S$305,000 instead, it answers that the price is within the usual range.](docs/images/demo.gif)
+
+*The demo running on AWS (release 26.09.1). The block is real, the asking prices
+are invented. Access is restricted; it can be shown live on request, or
+[run on your own machine](#running-the-demo-and-its-api).*
+
 ## Brief
 
 ### User and decision
