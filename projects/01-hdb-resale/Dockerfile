@@ -33,6 +33,12 @@ COPY models/model.pkl models/places.json ./models/
 COPY metrics/price_range.json ./metrics/
 COPY data/raw/snapshot.json ./data/raw/
 
+# On AWS Lambda, an extension passes each request to the server; elsewhere it's ignored
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0@sha256:17cfd08eff1dfea3f6a9a1e9c65fdac80aa4919b6085e746615530f43f57d2f1 /lambda-adapter /opt/extensions/lambda-adapter
+ENV AWS_LWA_PORT=8000
+# Lambda has no shared memory: tell joblib (used by scikit-learn) not to look for it
+ENV JOBLIB_MULTIPROCESSING=0
+
 # An account without any rights: a flaw in a library couldn't change the files
 USER nobody
 
