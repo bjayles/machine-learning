@@ -1,0 +1,99 @@
+# Deploys a release of the HDB demo to AWS Lambda (project infra/, ADR-0011): builds the
+# image from the release's files, pushes it, points the function at it, and checks that
+# it answers. Runs when a release is published; run it by hand on an older release's tag
+# to go back to it.
+name: hdb-resale-deploy
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:  # "Use workflow from": pick the release's tag
+
+# The OIDC token lets the job borrow the deploy role: no AWS keys are stored anywhere
+permissions:
+  id-token: write
+  contents: read
+
+# One deployment at a time
+concurrency: hdb-resale-deploy
+
+env:
+  AWS_REGION: ap-southeast-1
+  FUNCTION: hdb-resale-demo
+  RELEASE: ${{ github.ref_name }}
+
+jobs:
+  deploy:
+    # Only this project's releases, and only from a tag (the role refuses anything else)
+    if: startsWith(github.ref, 'refs/tags/hdb-resale_')
+    # An arm64 machine, like the function: the image is built natively
+    runs-on: ubuntu-24.04-arm
+    defaults:
+      run:
+        working-directory: projects/01-hdb-resale
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # nothing here pushes to git
+
+      # The release's files, checked against its fingerprints and against dvc.lock,
+      # so the image holds exactly the model this tag's pipeline produced
+      - name: Get the release's model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$RELEASE" --dir release
+          (cd release && sha256sum --check SHA256SUMS)
+          for file in models/model.pkl models/places.json; do
+            md5=$(md5sum "release/$(basename "$file")" | cut -d' ' -f1)
+            grep -q "md5: $md5" dvc.lock || { echo "$file doesn't match dvc.lock"; exit 1; }
+            cp "release/$(basename "$file")" "$file"
+          done
+          mkdir -p metrics data/raw
+          cp release/price_range.json metrics/
+          cp release/snapshot.json data/raw/
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        with:
+          role-to-assume: ${{ vars.HDB_RESALE_DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47  # v2.2.1
+
+      # A release's image is built once: rerunning (to go back to it) reuses it
+      - name: Build and push the image, unless it exists
+        id: image
+        env:
+          REPOSITORY: ${{ steps.ecr.outputs.registry }}/hdb-resale-demo
+        run: |
+          if ! aws ecr describe-images --repository-name hdb-resale-demo \
+              --image-ids imageTag="$RELEASE" > /dev/null 2>&1; then
+            # One platform, no attestations: Lambda only accepts a plain image
+            docker buildx build --platform linux/arm64 --provenance=false --sbom=false \
+              --tag "$REPOSITORY:$RELEASE" --push .
+          fi
+          digest=$(aws ecr describe-images --repository-name hdb-resale-demo \
+            --image-ids imageTag="$RELEASE" --query 'imageDetails[0].imageDigest' --output text)
+          echo "uri=$REPOSITORY@$digest" >> "$GITHUB_OUTPUT"
+
+      # By digest, not tag: the function runs exactly the image just checked
+      - name: Point the function at it
+        env:
+          IMAGE: ${{ steps.image.outputs.uri }}
+        run: |
+          aws lambda update-function-code --function-name "$FUNCTION" --image-uri "$IMAGE" > /dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+
+      # A signed request, as the locked address requires: does it answer, with this model?
+      - name: Check that it answers
+        run: |
+          url=$(aws lambda get-function-url-config --function-name "$FUNCTION" \
+            --query FunctionUrl --output text)
+          curl --fail --silent --show-error --max-time 60 \
+            --aws-sigv4 "aws:amz:${AWS_REGION}:lambda" \
+            --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
+            --header "x-amz-security-token: $AWS_SESSION_TOKEN" \
+            "${url}form-options" > options.json
+          expected=$(python3 -c "import json; print(json.load(open('metrics/price_range.json'))['latest_month'])")
+          python3 -c "import json, sys; m = json.load(open('options.json'))['model']; print(m); sys.exit(m['trained_up_to'] != '$expected')"
