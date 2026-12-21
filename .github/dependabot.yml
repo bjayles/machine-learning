@@ -1,0 +1,40 @@
+# Dependabot: which update PRs GitHub may open by itself, grouped to stay few.
+#
+# Python libraries: security fixes only, all projects in one PR. Routine updates are
+# done by hand with a pipeline rerun, since a new library version can change a model.
+# Everything else (Docker images, GitHub Actions): one PR a month.
+
+version: 2
+
+multi-ecosystem-groups:
+  monthly:
+    schedule:
+      interval: monthly
+
+updates:
+  - package-ecosystem: uv
+    directories:
+      - /
+      - /projects/*
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0  # no routine updates; security fixes are not affected
+    groups:
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - /projects/*
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    ignore:
+      # Patch versions only: moving to another Python is our decision, for the whole project
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
