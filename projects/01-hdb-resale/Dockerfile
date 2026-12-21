@@ -8,7 +8,7 @@
 # what may be copied. Base images are pinned by digest: a tag can be moved.
 
 # --- Stage 1, the workshop: install the libraries and our code. Thrown away afterwards
-FROM python:3.12.14-slim-trixie@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f AS build
+FROM python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
 COPY --from=ghcr.io/astral-sh/uv:0.12.10@sha256:2bb3ebca0a796a155094a27773d290c4b074572e6107f171d88d086682fd2500 /uv /usr/local/bin/uv
 WORKDIR /app
 # Use the image's own Python, and compile now what would slow down the first start
@@ -24,7 +24,7 @@ COPY src ./src
 RUN uv sync --locked --no-default-groups --extra api --no-editable
 
 # --- Stage 2, what ships: Python, the installed libraries and code, the model
-FROM python:3.12.14-slim-trixie@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+FROM python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 WORKDIR /app
 COPY --from=build /app/.venv ./.venv
 
