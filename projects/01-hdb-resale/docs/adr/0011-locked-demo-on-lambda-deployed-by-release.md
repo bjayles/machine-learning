@@ -10,7 +10,7 @@ Opening it to everyone would take a change of access settings, plus the guards i
 
 ## A release names the code and the model together
 
-A release is a git tag, `hdb-resale_YY.MM.N`, with the pipeline's outputs attached: the model, the table of places, the price range and the data's date, with their fingerprints. `YY.MM` is the latest month the model learned from, which is the first question about a model retrained monthly; `N` counts the releases made from it.
+A release is a git tag, `hdb-resale_YY.MM.N`, with the pipeline's outputs attached: the model, the table of places, the price range and the data's date, with their fingerprints. `YY.MM` is the latest month the model learned from, which is the first question about a model retrained monthly; `N` counts the releases made from it. Its title is `Resale Flat Check YY.MM.N`: the Housing and Development Act reserves the name "HDB" for the Board, so it describes the flats but never names the product. The first three releases, titled `HDB resale`, predate this rule.
 
 The deployment builds the image from those files, after checking them against their fingerprints and against `dvc.lock`. It needs no access to the data bucket. Each release's image is built once and can't be overwritten; the latest 5 are kept, and running the workflow on an older tag goes back to it.
 

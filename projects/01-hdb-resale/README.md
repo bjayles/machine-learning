@@ -1,12 +1,13 @@
-# HDB Resale Price Estimator
+# Resale Flat Check: price estimates for HDB resale flats
 
-**Status:** step 5 (CI with a model-quality gate) done: the code installs as
-a package, one command rebuilds everything from the data snapshot, every run
-is logged to MLflow, and on every PR, CI runs the tests and blocks any change
-that makes the model worse. Step 6 (FastAPI + live demo) is in progress: a
-demo page and its API return an estimate, a price range and a verdict. They run
-on AWS Lambda with restricted access, and on your own machine
-([how](#running-the-demo-and-its-api)). The current model, a hedonic regression with
+**Status:** step 6 (FastAPI + live demo) done: a demo page and its API return
+an estimate, a price range and a verdict. Each GitHub release deploys them to AWS
+Lambda, with restricted access; they also run on your own machine
+([how](#running-the-demo-and-its-api)). Behind them, the code installs as a
+package, one command rebuilds everything from the data snapshot, every run is
+logged to MLflow, and on every PR, CI runs the tests, builds the image and blocks
+any change that makes the model worse. Next, step 7: monitoring and monthly
+retraining. The current model, a hedonic regression with
 block-level location, is within 3.1% of the resale price for half of the test
 sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
@@ -136,16 +137,16 @@ the condition changes). Details in the notebooks: [exploration](notebooks/01-eda
 The order in which the project becomes a production system: each step adds
 one building block, when a problem calls for it.
 
-| Step | Scope | Problem it solves |
-|---|---|---|
-| 0 | Framing (this brief, ADRs) | Decide the user, the metric and the validation before any code |
-| 1 | Ingestion + DVC data versioning | The source is refreshed monthly: every result must trace back to its exact data |
-| 2 | Baseline + time-based validation | A model is only worth its complexity if it clearly beats a simple reference, on months it has never seen |
-| 3 | DVC pipeline + MLflow tracking | Rerunning steps by hand is error-prone, and runs must stay comparable |
-| 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically |
-| 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough |
-| 6 | FastAPI + live demo | A buyer gets an estimate without running any code |
-| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months |
+| Step | Scope | Problem it solves | Tools and concepts it brought in |
+|---|---|---|---|
+| 0 | Framing (this brief, ADRs) | Decide the user, the metric and the validation before any code | ADRs, glossary |
+| 1 | Ingestion + DVC data versioning | The source is refreshed monthly: every result must trace back to its exact data | data.gov.sg API, DVC, S3, AWS SSO, Ruff, pre-commit hooks |
+| 2 | Baseline + time-based validation | A model is only worth its complexity if it clearly beats a simple reference, on months it has never seen | Pandera data contracts, rolling backtest, baselines, hedonic regression (scikit-learn), pytest |
+| 3 | DVC pipeline + MLflow tracking | Rerunning steps by hand is error-prone, and runs must stay comparable | `dvc.yaml` stages, `params.yaml`, MLflow |
+| 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically | uv package and CLI, smoke test, coverage floor |
+| 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
+| 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
+| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | |
 
 ### How the pieces fit together
 
@@ -158,11 +159,13 @@ flowchart LR
     pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train · steps 2–3"]
     model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
     mlflow[("<b>MLflow runs</b><br/>settings, scores, model · step 3")]
-    ci["<b>CI</b> on every PR<br/>lint, tests, quality gate · step 5"]
+    ci["<b>CI</b> on every PR<br/>lint, tests, quality gate, image check · steps 5–6"]
     api["<b>API</b>: FastAPI<br/>estimate, price range, verdict · step 6"]
     demo["<b>Demo page</b> · step 6"]
     release[("<b>Release</b><br/>code + model, one name · step 6")]
+    image[("<b>Container image</b><br/>Docker: API, page, model · step 6")]
     aws["<b>AWS Lambda</b><br/>runs the image, access restricted · step 6"]
+    tf["<b>Terraform</b><br/>describes the AWS resources · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
     mon["<b>Monitoring</b><br/>estimates vs new sales · step 7"]
 
@@ -171,7 +174,8 @@ flowchart LR
     pipe --> model --> mlflow
     code & pipe --> ci
     model & code --> release
-    release -- "deployed by CI" --> aws --> api
+    release -- "built by CI" --> image -- "deployed by CI" --> aws --> api
+    tf -- "creates" --> aws
     api --> demo -.-> buyer
     src -. "new sales" .-> mon
     api -.-> mon
@@ -197,7 +201,7 @@ the map grows with the roadmap. The pipeline's inside is in
 | Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), revisit at 7 |
 | Inputs the API asks for, and what it logs | 6: decided ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)) |
 | Where the demo runs, and who can access it | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)) |
-| Final legal check | 6 |
+| Final legal check: the name, the data licence, the notices | 6: done ([below](#name-and-legal-notes)) |
 | Keeping the monthly schedule running long term | 7 |
 
 ## Decisions
@@ -277,6 +281,11 @@ than main's on validation (log-space MAE + 0.002), and good enough on test. A
 deliberate regression needs the `accept-regression` label and an
 `Accepted regression: <why>` line in the PR description. Commit `dvc repro`'s
 results with every change to the code or params.
+
+**Protections**, repo-wide: a secret scan on every PR and of the whole history,
+CodeQL code scanning, Dependabot alerts and grouped update PRs
+([config](../../.github/dependabot.yml)), and release tags that can't be moved or
+deleted.
 
 **As a package:** `hdb-resale[tracking]` installs everything the pipeline
 needs, and `hdb-resale[api]` what the API needs, without MLflow.
@@ -428,3 +437,12 @@ under the same licence, used to check the model's price index.
 The access date is updated with each data snapshot. The code is not
 licensed for reuse: all rights reserved (see the repo root `LICENSE`). That
 notice covers the code, not the data.
+
+### Name and legal notes
+
+The Housing and Development Act (section 14) reserves the name "HDB" for the
+Board: here it only describes the flats, never names the product, which is
+"Resale Flat Check". No similar trade mark was found in Singapore's register
+(IPOS, December 2026). The demo page carries the licence's attribution notice and
+says that the tool is not affiliated with or endorsed by HDB or any government
+agency, and is not a valuation.

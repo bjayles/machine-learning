@@ -1,4 +1,4 @@
-# HDB Resale Price Estimator
+# Resale Flat Check: price estimates for HDB resale flats
 
 Estimating fair resale prices of Singapore HDB flats so a buyer can judge
 whether a listing's asking price is reasonable.
