@@ -18,7 +18,7 @@ terraform apply                     # the same plan, then asks for "yes"
 
 ## Deploying a release
 
-Publishing a GitHub release named `hdb-resale_YY.MM.N` deploys it
+Publishing a GitHub release tagged `hdb-resale_YY.MM.N`, titled `Resale Flat Check YY.MM.N`, deploys it
 ([workflow](../../../.github/workflows/hdb-resale-deploy.yml)): CI builds the image
 from the release's files, pushes it, points the function at it, and checks that it
 answers. To go back to an older release, run the workflow by hand on its tag.

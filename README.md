@@ -91,7 +91,7 @@ learning/                       self-contained ML exercises, one module per dire
   01-regression-housing/        regression: California housing prices — Random Forest, -66% MAE vs. naive baseline
   02-classification-ecommerce/  classification + SQL: Olist repeat purchases (in progress)
 projects/                       polished, standalone builds (see `projects/` logic above)
-  01-hdb-resale/                Singapore HDB resale price estimator, end-to-end MLOps (steps 0–3 done: DVC pipeline + MLflow)
+  01-hdb-resale/                Resale Flat Check: price estimates for Singapore HDB resale flats, end-to-end MLOps (steps 0–6 done: live demo on AWS)
 docs/adr/                       repo-wide decisions
 ```
 

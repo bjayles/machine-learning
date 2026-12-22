@@ -60,7 +60,8 @@ STAGES = {
 def main() -> None:
     """Parse the subcommand and its options, then run the matching function."""
     parser = argparse.ArgumentParser(
-        prog="hdb-resale", description="HDB resale price estimator."
+        prog="hdb-resale",
+        description="Resale Flat Check: price estimates for HDB resale flats.",
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
 

@@ -2,7 +2,7 @@
 
 ## Contexts
 
-- [HDB Resale Price Estimator](./projects/01-hdb-resale/GLOSSARY.md): fair resale prices of Singapore HDB flats, for buyers checking a listing
+- [Resale Flat Check](./projects/01-hdb-resale/GLOSSARY.md): fair resale prices of Singapore HDB flats, for buyers checking a listing
 
 ## Relationships
 
