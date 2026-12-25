@@ -1,0 +1,177 @@
+# The monthly refresh of the HDB resale model (project ADR-0013): downloads a new snapshot,
+# reruns the pipeline (logging to the MLflow App, ADR-0012), stores the data and the model,
+# and opens a PR as the project's bot. CI runs the tests and the quality gate on it like on
+# any PR. In a normal month the PR merges by itself once they pass; otherwise it waits for
+# a human. Runs on the 15th of each month; run it by hand from the Actions tab to try it.
+name: hdb-resale-retrain
+
+on:
+  schedule:
+    - cron: "0 2 15 * *"  # 02:00 UTC on the 15th, 10:00 in Singapore
+  workflow_dispatch:
+
+# The OIDC token borrows the retrain role; everything written to GitHub goes through the
+# bot's token, not this workflow's
+permissions:
+  id-token: write
+  contents: read
+
+# One refresh at a time
+concurrency: hdb-resale-retrain
+
+env:
+  AWS_REGION: ap-southeast-1
+
+jobs:
+  refresh:
+    # Holds the bot's key, the role and the MLflow App's address; only main may use it
+    environment: monthly-retrain
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: projects/01-hdb-resale
+    steps:
+      # A token valid for an hour, limited to this repo and to what the App may do
+      - id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ vars.RESALE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESALE_BOT_PRIVATE_KEY }}
+          # Only what this job uses, even if the App is ever given more
+          permission-contents: write
+          permission-pull-requests: write
+
+      # The token isn't left in git's settings while the pipeline and its libraries run:
+      # the push below passes it explicitly
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A refresh still waiting for a human: don't pile another one on top
+      - name: Stop if a refresh is still open
+        id: open
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          open=$(gh pr list --label monthly-refresh --state open --json url --jq '.[].url')
+          if [ -n "$open" ]; then
+            echo "A refresh is still open, waiting for a human: $open"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        if: steps.open.outputs.skip != 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: projects/01-hdb-resale/uv.lock
+
+      - name: Install
+        if: steps.open.outputs.skip != 'true'
+        run: uv sync --locked
+
+      # Same file as last time (same fingerprint): HDB hasn't published anything new
+      - name: Download a new snapshot
+        id: data
+        if: steps.open.outputs.skip != 'true'
+        run: |
+          uv run hdb-resale ingest
+          new=$(jq -r .sha256 data/raw/snapshot.json)
+          old=$(git show HEAD:./data/raw/snapshot.json | jq -r .sha256)
+          if [ "$new" = "$old" ]; then
+            echo "No new data since the last snapshot: nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+            echo "accessed=$(jq -r '.accessed_at[:10]' data/raw/snapshot.json)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        if: steps.data.outputs.new == 'true'
+        with:
+          role-to-assume: ${{ vars.HDB_RESALE_RETRAIN_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true  # the repo is public, and so are these logs
+
+      # Version the snapshot, rerun every stage after it, store the data and the model
+      - name: Retrain
+        if: steps.data.outputs.new == 'true'
+        env:
+          MLFLOW_TRACKING_URI: ${{ vars.HDB_RESALE_MLFLOW_URI }}
+        run: |
+          uv run dvc add data/raw/resale.csv
+          uv run dvc repro
+          uv run dvc push
+
+      # Normal month or not (ADR-0013): decides below whether the PR may merge by itself
+      - name: Check the month
+        id: month
+        if: steps.data.outputs.new == 'true'
+        run: |
+          set -o pipefail  # the check's verdict, not tee's
+          if uv run hdb-resale check-month --base HEAD | tee month.txt; then
+            echo "normal=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "normal=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The licence asks for the access date of the data used: keep the README's current
+      - name: Update the attribution date
+        if: steps.data.outputs.new == 'true'
+        env:
+          ACCESSED: ${{ steps.data.outputs.accessed }}
+        run: |
+          sed -i -E "s/(onwards\* accessed on )[0-9]{4}-[0-9]{2}-[0-9]{2}/\1$ACCESSED/" README.md
+          grep -q "onwards\* accessed on $ACCESSED" README.md
+
+      - name: Open the PR
+        if: steps.data.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}
+          NORMAL: ${{ steps.month.outputs.normal }}
+          ACCESSED: ${{ steps.data.outputs.accessed }}
+        run: |
+          # Commits signed off as the bot: GitHub links them to its account by this address
+          id=$(gh api "/users/${BOT}%5Bbot%5D" --jq .id)
+          git config user.name "${BOT}[bot]"
+          git config user.email "${id}+${BOT}[bot]@users.noreply.github.com"
+
+          latest=$(jq -r .latest_month metrics/price_range.json)
+          branch="monthly-refresh-${ACCESSED}"
+          git switch -c "$branch"
+          git add data/raw/resale.csv.dvc data/raw/snapshot.json dvc.lock metrics README.md
+          git commit -m "Monthly refresh: data to ${latest}, accessed ${ACCESSED}"
+          # As the bot, so that the push and the PR start CI (what this workflow's own token
+          # does never starts other workflows)
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
+
+          {
+            echo "The monthly refresh (ADR-0013): a new snapshot from data.gov.sg, accessed"
+            echo "on ${ACCESSED}, and the pipeline rerun on it. The model now learns up to ${latest}."
+            echo
+            echo "Normal-month check on the newest test month:"
+            echo
+            echo '```'
+            cat month.txt
+            echo '```'
+            echo
+            if [ "$NORMAL" = "true" ]; then
+              echo "A normal month: this PR merges by itself once CI and the quality gate pass."
+            else
+              echo "**Not a normal month: a human decides.** Merge if the change is expected,"
+              echo "otherwise close this PR and investigate."
+            fi
+            echo
+            echo "Opened by the monthly workflow, run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
+          } > ../../pr-body.md
+          url=$(gh pr create --base main --head "$branch" --label monthly-refresh \
+            --title "hdb-resale: monthly refresh, data to ${latest}" --body-file ../../pr-body.md)
+          echo "Opened $url"
+
+          if [ "$NORMAL" = "true" ]; then
+            gh pr merge "$url" --auto --merge
+          else
+            # The label marks it, the review request sends the owner an email
+            gh pr edit "$url" --add-label needs-human --add-reviewer "$GITHUB_REPOSITORY_OWNER"
+          fi
