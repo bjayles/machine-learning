@@ -1,4 +1,4 @@
-"""Stage `log`: the run recorded in MLflow, and its receipt (project ADR-0007)."""
+"""Stage `log`: the run recorded in MLflow, and its receipt (project ADR-0012)."""
 
 import json
 import os
@@ -22,12 +22,20 @@ from hdb_resale.stages.common import (
 
 def run(params_path: Path) -> None:
     """Log the run to MLflow, then write the receipt dvc.yaml declares as output."""
+    # The MLflow App, named by MLflow's standard setting. No fallback to a local file:
+    # runs logged there would be missing from the shared history (ADR-0012)
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
+    if not tracking_uri:
+        raise SystemExit(
+            "`hdb-resale log` needs MLFLOW_TRACKING_URI, the MLflow App's ARN:"
+            " export MLFLOW_TRACKING_URI=$(terraform -chdir=infra output -raw"
+            " mlflow_tracking_uri)"
+        )
     # Imported here: only this stage needs MLflow, an optional dependency
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     try:
         from hdb_resale.tracking import (
             ARTIFACT_LOCATION,
-            TRACKING_URI,
             log_run,
             snapshot_tags,
             uncommitted_patch,
@@ -55,8 +63,7 @@ def run(params_path: Path) -> None:
         artifacts=[MODEL, SUMMARY, WINDOWS, PRICE_RANGE],
         tags=_context(patch, snapshot),
         patch=patch,
-        # MLflow's standard setting wins, so a server needs no code change (ADR-0007)
-        tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", TRACKING_URI),
+        tracking_uri=tracking_uri,
         # Ours, for where a new experiment's files go: tests and CI log elsewhere
         artifact_location=os.environ.get(
             "HDB_RESALE_ARTIFACT_LOCATION", ARTIFACT_LOCATION
