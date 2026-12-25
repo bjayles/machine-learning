@@ -172,3 +172,11 @@ def test_log_records_the_run_and_writes_its_receipt(ran):
         "windows.csv",
         "price_range.json",
     }
+
+
+def test_log_refuses_to_run_without_a_tracking_uri(project, monkeypatch):
+    # No fallback to a local file, which would split the run history (ADR-0012)
+    monkeypatch.delenv("MLFLOW_TRACKING_URI")
+
+    with pytest.raises(SystemExit, match="MLFLOW_TRACKING_URI"):
+        run("log")

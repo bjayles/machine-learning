@@ -1,10 +1,16 @@
 # The demo on AWS
 
-Terraform describes the demo's AWS resources (`main.tf`), in the `bjayles-workloads`
-account: an image repository (ECR), the Lambda function that runs the image, its
-locked address (function URL, signed requests only), its logs (kept 14 days), and the
-role GitHub Actions borrows to deploy, through OIDC. Terraform's record of what it
-created is in the project's S3 bucket.
+Terraform describes the project's AWS resources, in the `bjayles-workloads` account:
+
+- `main.tf`, the demo: an image repository (ECR), the Lambda function that runs the
+  image, its locked address (function URL, signed requests only), its logs (kept 14
+  days), and the role GitHub Actions borrows to deploy, through OIDC.
+- `mlflow.tf`, the MLflow App that every pipeline run logs to, and the role it uses to
+  reach the runs' files in S3 (project ADR-0012).
+- `retrain.tf`, the role the monthly refresh borrows, through OIDC: the project's data,
+  models and MLflow, nothing else (project ADR-0013).
+
+Terraform's record of what it created is in the project's S3 bucket.
 
 Run everything from this folder, signed in:
 
@@ -54,3 +60,11 @@ done in three steps:
 
 3. `terraform apply`: everything else. Then give the deploy workflow its role:
    `gh variable set HDB_RESALE_DEPLOY_ROLE --body "$(terraform output -raw deploy_role_arn)"`.
+
+## The MLflow App's quota
+
+A new AWS account may allow 0 MLflow Apps (Service Quotas, SageMaker, "The maximum
+number of MLflow Apps that can be created"). Service Quotas only accepts requests above
+the default of 3, so raising it from 0 takes a support case (Support Center, "Service
+limit increase"). Then give the monthly refresh the App's address:
+`gh variable set HDB_RESALE_MLFLOW_URI --env monthly-retrain --body "$(terraform output -raw mlflow_tracking_uri)"`.

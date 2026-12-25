@@ -1,9 +1,9 @@
 """Log one pipeline run to MLflow: its settings, scores, files and context.
 
 The `log` stage calls `log_run()` last, once `evaluate`, `price-range` and `train` are done (see
-dvc.yaml). Where runs go is decided in project ADR-0007: a local SQLite file for the
-run records, the project's S3 prefix for the files. The standard MLFLOW_TRACKING_URI
-setting overrides the first, so moving to a server later changes no code.
+dvc.yaml). Where runs go is decided in project ADR-0012: the project's MLflow App on
+AWS for the run records, named by the standard MLFLOW_TRACKING_URI setting. The App
+stores the files in the S3 prefix Terraform gives it (infra/mlflow.tf).
 """
 
 import os
@@ -16,8 +16,6 @@ import pandas as pd
 from mlflow.tracking import MlflowClient
 
 EXPERIMENT = "hdb-resale"
-TRACKING_URI = "sqlite:///mlflow.db"
-ARTIFACT_LOCATION = "s3://bjayles-machine-learning/hdb-resale/mlflow"
 
 
 def log_run(
@@ -28,9 +26,9 @@ def log_run(
     price_range: dict,
     artifacts: list[Path],
     tags: dict[str, str],
+    tracking_uri: str,
     patch: str = "",
-    tracking_uri: str = TRACKING_URI,
-    artifact_location: str = ARTIFACT_LOCATION,
+    artifact_location: str | None = None,
 ) -> str:
     """Log one run to the project's experiment and return its run ID.
 
@@ -44,11 +42,13 @@ def log_run(
             metrics/price_range.json.
         artifacts: Files to attach to the run (the model, the metrics files).
         tags: Context, such as the git commit and the snapshot's hash.
+        tracking_uri: Where the run records go: the MLflow App's ARN (or a local
+            SQLite file, in tests).
         patch: The uncommitted changes, from `uncommitted_patch()`; attached as
             uncommitted.patch when not empty, so the run can be rebuilt exactly.
-        tracking_uri: Where the run records go.
-        artifact_location: Where the experiment's files go (used when the
-            experiment is first created).
+        artifact_location: Where the experiment's files go, when it is first
+            created. None on the MLflow App, which refuses one: it stores them where
+            Terraform says. Tests give a temporary folder.
     """
     client = MlflowClient(tracking_uri)
     # The experiment is created once; its file location is fixed from then on

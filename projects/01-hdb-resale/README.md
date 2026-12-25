@@ -146,7 +146,7 @@ one building block, when a problem calls for it.
 | 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically | uv package and CLI, smoke test, coverage floor |
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
-| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | |
+| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, SageMaker AI serverless MLflow, AWS service quotas |
 
 ### How the pieces fit together
 
@@ -158,7 +158,7 @@ flowchart LR
     code["<b>hdb_resale package</b><br/>installable · unit + smoke tests · steps 1–4"]
     pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train · steps 2–3"]
     model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
-    mlflow[("<b>MLflow runs</b><br/>settings, scores, model · step 3")]
+    mlflow[("<b>MLflow runs</b><br/>on AWS, settings, scores, model · steps 3, 7")]
     ci["<b>CI</b> on every PR<br/>lint, tests, quality gate, image check · steps 5–6"]
     api["<b>API</b>: FastAPI<br/>estimate, price range, verdict · step 6"]
     demo["<b>Demo page</b> · step 6"]
@@ -167,6 +167,7 @@ flowchart LR
     aws["<b>AWS Lambda</b><br/>runs the image, access restricted · step 6"]
     tf["<b>Terraform</b><br/>describes the AWS resources · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
+    job["<b>Monthly refresh</b><br/>scheduled: retrain, PR, merges if normal · step 7"]
     mon["<b>Monitoring</b><br/>estimates vs new sales · step 7"]
 
     src -- "ingest" --> snap --> pipe
@@ -179,7 +180,8 @@ flowchart LR
     api --> demo -.-> buyer
     src -. "new sales" .-> mon
     api -.-> mon
-    mon -. "monthly:<br/>new snapshot" .-> snap
+    src -- "monthly" --> job -- "new snapshot,<br/>dvc repro" --> snap
+    job -- "PR" --> ci
 
     classDef todo stroke-dasharray: 5 5
     class buyer,mon todo
@@ -195,7 +197,7 @@ the map grows with the roadmap. The pipeline's inside is in
 |---|---|
 | Primary metric and the "good enough" threshold | 2: decided ([ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md)) |
 | Geocoding via OneMap (separate terms and account) | 2: deferred, revisit if new blocks become a larger share |
-| MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), revisit at 7 |
+| MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), 7: moved to AWS ([ADR-0012](docs/adr/0012-mlflow-on-a-sagemaker-serverless-app.md)) |
 | Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), revisit at 6–7 |
 | Releases: how one name pins the code, the data and the model | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)), automated at 7 |
 | Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), revisit at 7 |
@@ -212,11 +214,13 @@ the map grows with the roadmap. The pipeline's inside is in
 - [ADR-0004](docs/adr/0004-pandas-not-polars.md): pandas, not Polars, with Pandera data contracts
 - [ADR-0005](docs/adr/0005-month-levels-carried-forward.md): time as month levels, the latest carried forward
 - [ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md): log-space MAE as the primary metric, and the "good enough" threshold
-- [ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md): MLflow tracking runs locally, artifacts go to S3
+- [ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md): MLflow tracking runs locally, artifacts go to S3 (superseded by ADR-0012)
 - [ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md): the quality gate checks the committed metrics; CI doesn't rerun the pipeline
 - [ADR-0009](docs/adr/0009-80-percent-price-range.md): an 80% price range, refreshed monthly from the model's latest errors
 - [ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md): the API looks up what it can, refuses what it can't estimate, and stores no inputs
 - [ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md): the demo runs on AWS Lambda, locked, and each release deploys itself
+- [ADR-0012](docs/adr/0012-mlflow-on-a-sagemaker-serverless-app.md): MLflow runs are logged to a serverless MLflow App on AWS
+- [ADR-0013](docs/adr/0013-monthly-refresh-merges-itself-when-the-month-is-normal.md): a monthly refresh merges itself when the month looks normal
 
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
@@ -258,7 +262,8 @@ fingerprint of the file.
 
 ```bash
 aws sso login --profile bjayles-workloads-admin
-export AWS_PROFILE=bjayles-workloads-admin  # the last stage uploads to S3 (MLflow)
+export AWS_PROFILE=bjayles-workloads-admin  # the last stage logs to MLflow, on AWS
+export MLFLOW_TRACKING_URI=$(terraform -chdir=infra output -raw mlflow_tracking_uri)
 uv run dvc repro                            # rerun what changed since the last run
 uv run dvc push                             # send the model and the MLflow receipt to S3
 uv run dvc metrics show                     # the latest scores
@@ -281,6 +286,16 @@ than main's on validation (log-space MAE + 0.002), and good enough on test. A
 deliberate regression needs the `accept-regression` label and an
 `Accepted regression: <why>` line in the PR description. Commit `dvc repro`'s
 results with every change to the code or params.
+
+**Monthly refresh:** on the 15th of each month, a scheduled workflow
+([workflow](../../.github/workflows/hdb-resale-retrain.yml)) downloads a new
+snapshot, reruns the pipeline, stores the data and the model, and opens a PR as
+the project's bot, a GitHub App that can only write code and PRs to this repo.
+CI checks it like any PR. If the newest month looks like the previous ones
+(`hdb-resale check-month`: its sales, its error, its coverage, no lost rows), the
+PR merges by itself; otherwise it waits for a human, labelled `needs-human`
+([ADR-0013](docs/adr/0013-monthly-refresh-merges-itself-when-the-month-is-normal.md)).
+It can also be run by hand from the Actions tab.
 
 **Protections**, repo-wide: a secret scan on every PR and of the whole history,
 CodeQL code scanning, Dependabot alerts and grouped update PRs
@@ -344,16 +359,19 @@ change to them shows in a diff.
 ### Tracking runs with MLflow
 
 `dvc.lock` records how the current outputs were made; MLflow keeps every run,
-including those never committed, so runs can be compared side by side. Run
-records go to a local SQLite file, `mlflow.db` (not in git), and each run's files
-to S3 ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)). To browse
-them:
+including those never committed, so runs can be compared side by side. Runs from
+this machine and from the monthly refresh go to one MLflow App on AWS, SageMaker
+AI's serverless MLflow, and each run's files to S3
+([ADR-0012](docs/adr/0012-mlflow-on-a-sagemaker-serverless-app.md)). The `log`
+stage refuses to run without `MLFLOW_TRACKING_URI`, the App's address, rather than
+fall back to a local file. To browse the runs, signed in as above:
 
 ```bash
-uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 8080
+aws sagemaker create-presigned-mlflow-app-url --arn "$MLFLOW_TRACKING_URI" \
+  --query AuthorizedUrl --output text   # a link to the MLflow UI, valid a few minutes
 ```
 
-then open http://127.0.0.1:8080 and choose "Model training". Each backtest
+then open the link and choose the `hdb-resale` experiment. Each backtest
 window's scores are logged as steps 1 to 12 (`window.model.test.log_mae`, etc.),
 so the Runs page's chart view plots one curve per run.
 
@@ -446,3 +464,8 @@ Board: here it only describes the flats, never names the product, which is
 (IPOS, December 2026). The demo page carries the licence's attribution notice and
 says that the tool is not affiliated with or endorsed by HDB or any government
 agency, and is not a valuation.
+
+The licence and data.gov.sg's API terms were re-checked for the monthly refresh
+(December 2026): the licence is still version 1.0, and continuing to use the data
+accepts any new version, so it is re-checked once a year. The API allows downloads
+without a key, at a lower rate, which `ingest` stays under.

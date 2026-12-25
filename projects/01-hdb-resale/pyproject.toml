@@ -21,6 +21,7 @@ dependencies = [
 tracking = [
     "boto3>=1.43.106",
     "mlflow>=3.18.1",
+    "sagemaker-mlflow>=0.7.0",
 ]
 # The estimation API only: `pip install hdb-resale[api]` to serve it, without MLflow
 api = [

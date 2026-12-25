@@ -12,3 +12,13 @@ output "deploy_role_arn" {
   description = "The role the deploy workflow assumes."
   value       = aws_iam_role.deploy.arn
 }
+
+output "mlflow_tracking_uri" {
+  description = "MLFLOW_TRACKING_URI for the laptop and the monthly job: the MLflow App's ARN."
+  value       = aws_sagemaker_mlflow_app.tracking.arn
+}
+
+output "retrain_role_arn" {
+  description = "The role the monthly retraining assumes."
+  value       = aws_iam_role.retrain.arn
+}

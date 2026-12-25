@@ -6,7 +6,7 @@ what was typed (which subcommand, which options) and calls the matching function
 elsewhere. Each pipeline stage's own work lives in `stages/`, which is what dvc.yaml
 tracks, so editing this file never makes DVC rerun the pipeline.
 
-Subcommands (all but `ingest`, `gate` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
+Subcommands (all but `ingest`, `gate`, `check-month` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
     ingest             Download a full snapshot of the resale dataset (see ingest.py).
     clean              Clean the raw snapshot into data/interim (see stages/clean.py).
     backtest-baseline  Backtest the reference baseline on both periods.
@@ -18,6 +18,7 @@ Subcommands (all but `ingest`, `gate` and `serve` are pipeline stages, run by `d
     log                Log the run to MLflow and write its receipt.
     serve              Run the estimation API on this machine (see api.py).
     gate               Check this change's committed metrics against main's (see gate.py).
+    check-month        Check that a monthly refresh looks normal (see normal_month.py).
 
 Settings (the model's, the baseline's, the backtest's, the range's) come from params.yaml.
 
@@ -27,7 +28,7 @@ Run `uv run hdb-resale --help` (or `... ingest --help`) to list them and their o
 import argparse
 from pathlib import Path
 
-from hdb_resale import gate
+from hdb_resale import gate, normal_month
 from hdb_resale.ingest import ingest
 from hdb_resale.stages import (
     backtest_baseline,
@@ -141,6 +142,16 @@ def main() -> None:
         help="Accept a regression or a model below the threshold, saying why.",
     )
 
+    # hdb-resale check-month: may a monthly refresh merge by itself?
+    month_parser = subcommands.add_parser(
+        "check-month", help="Check that a monthly refresh looks normal."
+    )
+    month_parser.add_argument(
+        "--base",
+        default="origin/main",
+        help="The git revision holding the previous snapshot (default: origin/main).",
+    )
+
     args = parser.parse_args()
 
     if args.command == "ingest":
@@ -156,6 +167,8 @@ def main() -> None:
         _serve(args.host, args.port)
     elif args.command == "gate":
         gate.run(args.base, args.accept_regression)
+    elif args.command == "check-month":
+        normal_month.run(args.base)
     else:
         stage, _ = STAGES[args.command]
         stage.run(args.params)

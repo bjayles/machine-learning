@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0012
+---
+
 # MLflow tracking runs locally, artifacts go to S3
 
 Every pipeline run is logged to MLflow: its params, its metrics per backtest window and period, and its files. The **tracking store** (params, metrics, tags) is a local SQLite file, `mlflow.db`, kept out of git, browsed with `mlflow ui`. The **artifact store** (model, per-window metrics) is the project's prefix in the shared S3 bucket, `s3://bjayles-machine-learning/hdb-resale/mlflow/` (repo ADR-0001, ADR-0002). This costs nothing, needs no server, and keeps everything private in our AWS account, like the DVC remote (ADR-0003). The code reads the tracking URI from configuration and never hard-codes it, so moving to a server later means changing that setting and exporting past runs once.

@@ -1,5 +1,6 @@
-# The demo's AWS resources: where its image is stored, what runs it, its locked address,
-# its logs, and the role CI borrows to deploy. Read infra/README.md before applying.
+# The project's AWS resources. This file: the demo (where its image is stored, what runs
+# it, its locked address, its logs, and the role CI borrows to deploy). mlflow.tf: the
+# tracking server. retrain.tf: the monthly job's role. Read infra/README.md before applying.
 
 terraform {
   required_version = ">= 1.17"
@@ -32,7 +33,8 @@ provider "aws" {
 data "aws_caller_identity" "current" {}
 
 locals {
-  name = "hdb-resale-demo"
+  name   = "hdb-resale-demo"
+  bucket = "bjayles-machine-learning" # the repo's data bucket (repo ADR-0002)
   # This repo as GitHub identifies it to AWS: names plus permanent IDs, so that nobody can
   # take over the role by reusing the names. From:
   # gh api repos/bjayles/machine-learning/actions/oidc/customization/sub
