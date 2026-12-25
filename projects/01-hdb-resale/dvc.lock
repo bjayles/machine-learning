@@ -201,12 +201,12 @@ stages:
       size: 1328
     - path: src/hdb_resale/stages/log.py
       hash: md5
-      md5: 71c31c9df36b77269cbfd607ea5aed3d
-      size: 2773
+      md5: 6855c829b71900863b6c07401e1ec3a5
+      size: 3015
     - path: src/hdb_resale/tracking.py
       hash: md5
-      md5: 33e6f44d26a0021a6da3eaa18a5fe1c2
-      size: 6507
+      md5: e784b8170e630e72f5830ebe212dff28
+      size: 6550
     params:
       params.yaml:
         backtest:
@@ -223,7 +223,7 @@ stages:
     outs:
     - path: metrics/mlflow_run.json
       hash: md5
-      md5: a20ea0280d587bb69996279d33d3311a
+      md5: 5f09fac78e321c99a4e97de71b2d2a35
       size: 58
   price-range:
     cmd: hdb-resale price-range

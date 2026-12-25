@@ -35,7 +35,6 @@ def run(params_path: Path) -> None:
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     try:
         from hdb_resale.tracking import (
-            ARTIFACT_LOCATION,
             log_run,
             snapshot_tags,
             uncommitted_patch,
@@ -64,10 +63,8 @@ def run(params_path: Path) -> None:
         tags=_context(patch, snapshot),
         patch=patch,
         tracking_uri=tracking_uri,
-        # Ours, for where a new experiment's files go: tests and CI log elsewhere
-        artifact_location=os.environ.get(
-            "HDB_RESALE_ARTIFACT_LOCATION", ARTIFACT_LOCATION
-        ),
+        # Only tests set it: the MLflow App decides where the files go
+        artifact_location=os.environ.get("HDB_RESALE_ARTIFACT_LOCATION"),
     )
     RECEIPT.write_text(json.dumps({"mlflow_run_id": run_id}, indent=2) + "\n")
     print(f"Logged MLflow run {run_id}; receipt in {RECEIPT}")
