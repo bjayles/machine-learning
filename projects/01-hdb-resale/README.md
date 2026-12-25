@@ -464,3 +464,8 @@ Board: here it only describes the flats, never names the product, which is
 (IPOS, December 2026). The demo page carries the licence's attribution notice and
 says that the tool is not affiliated with or endorsed by HDB or any government
 agency, and is not a valuation.
+
+The licence and data.gov.sg's API terms were re-checked for the monthly refresh
+(December 2026): the licence is still version 1.0, and continuing to use the data
+accepts any new version, so it is re-checked once a year. The API allows downloads
+without a key, at a lower rate, which `ingest` stays under.
