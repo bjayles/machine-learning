@@ -66,3 +66,11 @@ _Avoid_: Version, build
 **Quality gate**:
 The CI check a change must pass to merge: its committed metrics are fresh, no worse than main's on validation, and good enough on test (ADR-0008).
 _Avoid_: Model test (tests check the code; the gate checks the model)
+
+**Monthly refresh**:
+The change that retrains the model on a new snapshot, proposed once a month by a scheduled job (ADR-0013).
+_Avoid_: Retrain PR, data update
+
+**Normal month**:
+A monthly refresh whose newest test month looks like the previous ones (its sales, its error, its coverage, and no lost rows), so it may merge without a human (ADR-0013).
+_Avoid_: Healthy month, sanity check
