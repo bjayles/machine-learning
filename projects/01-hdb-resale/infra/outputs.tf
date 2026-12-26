@@ -22,3 +22,8 @@ output "retrain_role_arn" {
   description = "The role the monthly retraining assumes."
   value       = aws_iam_role.retrain.arn
 }
+
+output "release_role_arn" {
+  description = "The role the release workflow assumes."
+  value       = aws_iam_role.release.arn
+}

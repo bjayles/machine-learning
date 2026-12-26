@@ -1,0 +1,100 @@
+# Releases the HDB resale model automatically (project ADR-0011): when a merge to main
+# changes what ships with the model (its fingerprints in dvc.lock), this workflow names the
+# release, attaches the model's files from the DVC storage, and publishes it as the
+# project's bot. Publishing starts the deploy workflow (hdb-resale-deploy.yml), which puts
+# the release on AWS Lambda.
+name: hdb-resale-release
+
+on:
+  push:
+    branches: [main]
+    # Only dvc.lock records the fingerprints of what ships
+    paths: [projects/01-hdb-resale/dvc.lock]
+  # By hand, on main: releases what changed since the latest release, if anything (to
+  # catch up after a failed run)
+  workflow_dispatch:
+
+# The OIDC token borrows the read-only release role; the release itself is published with
+# the bot's token
+permissions:
+  id-token: write
+  contents: read
+
+# One release at a time, so two can't take the same number
+concurrency: hdb-resale-release
+
+env:
+  AWS_REGION: ap-southeast-1
+
+jobs:
+  release:
+    # Holds the bot's key and the release role; only main may use it
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: projects/01-hdb-resale
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the previous commit and the tags, to compare and to count
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: projects/01-hdb-resale/uv.lock
+
+      - name: Install
+        run: uv sync --locked
+
+      # Prints the release's name if what ships changed since the commit before the push
+      # (by hand: since the latest release)
+      - name: Does this push ship a new model?
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=${BEFORE:-$(git tag --list 'hdb-resale_*' --sort=-v:refname | head -1)}
+          tag=$(uv run hdb-resale release --base "$base" --notes release-notes.md)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ -n "$tag" ]; then echo "Releasing $tag"; else echo "Nothing that ships changed."; fi
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        if: steps.plan.outputs.tag != ''
+        with:
+          role-to-assume: ${{ vars.HDB_RESALE_RELEASE_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true  # the repo is public, and so are these logs
+
+      # The model and the table of places from the DVC storage (DVC checks them against
+      # dvc.lock); the price range and the snapshot's record are in git
+      - name: Gather the release's files
+        if: steps.plan.outputs.tag != ''
+        run: |
+          uv run dvc pull models/model.pkl models/places.json
+          mkdir release
+          cp models/model.pkl models/places.json metrics/price_range.json \
+            data/raw/snapshot.json release/
+          (cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+
+      # As the bot: GitHub starts the deploy workflow for a release it publishes, which it
+      # doesn't do for this workflow's own token
+      - id: bot
+        if: steps.plan.outputs.tag != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ vars.RESALE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESALE_BOT_PRIVATE_KEY }}
+          permission-contents: write  # tags and releases, nothing else
+
+      - name: Publish the release
+        if: steps.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" \
+            --title "Resale Flat Check ${TAG#hdb-resale_}" --notes-file release-notes.md
+          echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}"

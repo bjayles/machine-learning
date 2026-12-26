@@ -9,6 +9,8 @@ Terraform describes the project's AWS resources, in the `bjayles-workloads` acco
   reach the runs' files in S3 (project ADR-0012).
 - `retrain.tf`, the role the monthly refresh borrows, through OIDC: the project's data,
   models and MLflow, nothing else (project ADR-0013).
+- `release.tf`, the role the release workflow borrows, through OIDC: it can only read
+  the files DVC stores (project ADR-0011).
 
 Terraform's record of what it created is in the project's S3 bucket.
 
@@ -28,6 +30,12 @@ Publishing a GitHub release tagged `hdb-resale_YY.MM.N`, titled `Resale Flat Che
 ([workflow](../../../.github/workflows/hdb-resale-deploy.yml)): CI builds the image
 from the release's files, pushes it, points the function at it, and checks that it
 answers. To go back to an older release, run the workflow by hand on its tag.
+
+Releases publish themselves
+([workflow](../../../.github/workflows/hdb-resale-release.yml)): when a merge to main
+changes the fingerprint of the model, the table of places or the price range in
+`dvc.lock`, the workflow names the release (`uv run hdb-resale release` does the same
+locally), attaches its files from the DVC storage and publishes it as the project's bot.
 
 ## Opening the demo
 
