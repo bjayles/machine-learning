@@ -12,6 +12,8 @@ Opening it to everyone would take a change of access settings, plus the guards i
 
 A release is a git tag, `hdb-resale_YY.MM.N`, with the pipeline's outputs attached: the model, the table of places, the price range and the data's date, with their fingerprints. `YY.MM` is the latest month the model learned from, which is the first question about a model retrained monthly; `N` counts the releases made from it. Its title is `Resale Flat Check YY.MM.N`: the Housing and Development Act reserves the name "HDB" for the Board, so it describes the flats but never names the product. The first three releases, titled `HDB resale`, predate this rule.
 
+A release publishes itself (since step 7): when a merge to main changes the fingerprint of a file that ships (the model, the table of places, the price range), a workflow names it, attaches the files from the DVC storage and publishes it as the project's bot, which starts the deployment. A change of code alone makes no release, because nothing a buyer gets changed; one can still be published by hand.
+
 The deployment builds the image from those files, after checking them against their fingerprints and against `dvc.lock`. It needs no access to the data bucket. Each release's image is built once and can't be overwritten; the latest 5 are kept, and running the workflow on an older tag goes back to it.
 
 ## No stored credentials
@@ -32,4 +34,4 @@ GitHub Actions borrows an AWS role through OIDC, only for this repo and only fro
 - Terraform creates the function with a first image pushed by hand, then leaves the image to the deployments.
 - The logs are kept 14 days. They hold the server's technical lines (ADR-0010) and Lambda's own timings, no inputs.
 - Release `26.09.0` predates the Lambda support in the Dockerfile, so it can't be deployed: the first one that can is `26.09.1`.
-- Automating the release itself, once retraining is monthly, is for step 7.
+- The release workflow borrows its own role, which can only read the DVC storage's files. It publishes with the bot's token because GitHub doesn't start other workflows for its own token.

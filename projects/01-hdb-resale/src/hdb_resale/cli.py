@@ -6,7 +6,7 @@ what was typed (which subcommand, which options) and calls the matching function
 elsewhere. Each pipeline stage's own work lives in `stages/`, which is what dvc.yaml
 tracks, so editing this file never makes DVC rerun the pipeline.
 
-Subcommands (all but `ingest`, `gate`, `check-month` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
+Subcommands (all but `ingest`, `gate`, `check-month`, `release` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
     ingest             Download a full snapshot of the resale dataset (see ingest.py).
     clean              Clean the raw snapshot into data/interim (see stages/clean.py).
     backtest-baseline  Backtest the reference baseline on both periods.
@@ -19,6 +19,7 @@ Subcommands (all but `ingest`, `gate`, `check-month` and `serve` are pipeline st
     serve              Run the estimation API on this machine (see api.py).
     gate               Check this change's committed metrics against main's (see gate.py).
     check-month        Check that a monthly refresh looks normal (see normal_month.py).
+    release            Name and describe the release this commit makes, if any (see release.py).
 
 Settings (the model's, the baseline's, the backtest's, the range's) come from params.yaml.
 
@@ -28,7 +29,7 @@ Run `uv run hdb-resale --help` (or `... ingest --help`) to list them and their o
 import argparse
 from pathlib import Path
 
-from hdb_resale import gate, normal_month
+from hdb_resale import gate, normal_month, release
 from hdb_resale.ingest import ingest
 from hdb_resale.stages import (
     backtest_baseline,
@@ -152,6 +153,22 @@ def main() -> None:
         help="The git revision holding the previous snapshot (default: origin/main).",
     )
 
+    # hdb-resale release: does this commit ship a new model, and under which name?
+    release_parser = subcommands.add_parser(
+        "release", help="Name and describe the release this commit makes, if any."
+    )
+    release_parser.add_argument(
+        "--base",
+        default="HEAD~1",
+        help="The commit to compare the shipped files with (default: HEAD~1).",
+    )
+    release_parser.add_argument(
+        "--notes",
+        type=Path,
+        default=Path("release-notes.md"),
+        help="Where to write the release notes (default: release-notes.md).",
+    )
+
     args = parser.parse_args()
 
     if args.command == "ingest":
@@ -169,6 +186,8 @@ def main() -> None:
         gate.run(args.base, args.accept_regression)
     elif args.command == "check-month":
         normal_month.run(args.base)
+    elif args.command == "release":
+        release.run(args.base, args.notes)
     else:
         stage, _ = STAGES[args.command]
         stage.run(args.params)

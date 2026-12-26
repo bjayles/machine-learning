@@ -146,7 +146,7 @@ one building block, when a problem calls for it.
 | 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically | uv package and CLI, smoke test, coverage floor |
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
-| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, SageMaker AI serverless MLflow, AWS service quotas |
+| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, SageMaker AI serverless MLflow, AWS service quotas |
 
 ### How the pieces fit together
 
@@ -162,7 +162,7 @@ flowchart LR
     ci["<b>CI</b> on every PR<br/>lint, tests, quality gate, image check · steps 5–6"]
     api["<b>API</b>: FastAPI<br/>estimate, price range, verdict · step 6"]
     demo["<b>Demo page</b> · step 6"]
-    release[("<b>Release</b><br/>code + model, one name · step 6")]
+    release[("<b>Release</b><br/>code + model, one name<br/>published when the model changes · steps 6–7")]
     image[("<b>Container image</b><br/>Docker: API, page, model · step 6")]
     aws["<b>AWS Lambda</b><br/>runs the image, access restricted · step 6"]
     tf["<b>Terraform</b><br/>describes the AWS resources · step 6"]
@@ -435,7 +435,9 @@ locally: `uv run python tests/check_image.py`.
 
 Publishing a [release](https://github.com/bjayles/machine-learning/releases)
 deploys it to AWS Lambda: CI builds the image from the release's files, then checks
-that it answers. Terraform describes the AWS resources, and no AWS key is stored
+that it answers. Releases publish themselves: when a merge to main changes the
+model, the table of places or the price range, a workflow names the release,
+attaches its files and publishes it. Terraform describes the AWS resources, and no AWS key is stored
 anywhere. Access is restricted, and the demo can be shown live on request
 ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md),
 [setup and commands](infra/README.md)).
