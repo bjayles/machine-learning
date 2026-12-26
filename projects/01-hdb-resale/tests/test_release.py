@@ -1,0 +1,145 @@
+"""Tests for automatic releases: when, under which name, with which notes (ADR-0011)."""
+
+import json
+
+import pandas as pd
+import pytest
+import yaml
+
+from hdb_resale import release
+from hdb_resale.release import name, notes, shipped
+
+
+def lock(model: str = "m1", places: str = "p1", price_range: str = "r1") -> dict:
+    """A dvc.lock reduced to the outputs that matter, plus one that doesn't ship."""
+    return {
+        "stages": {
+            "train": {"outs": [{"path": "models/model.pkl", "md5": model}]},
+            "places": {"outs": [{"path": "models/places.json", "md5": places}]},
+            "price-range": {
+                "outs": [{"path": "metrics/price_range.json", "md5": price_range}]
+            },
+            "evaluate": {"outs": [{"path": "metrics/windows.csv", "md5": "w1"}]},
+            "clean": {"deps": [{"path": "data/raw/resale.csv", "md5": "d1"}]},
+        }
+    }
+
+
+def test_shipped_keeps_only_the_files_that_ship():
+    assert shipped(lock()) == {
+        "models/model.pkl": "m1",
+        "models/places.json": "p1",
+        "metrics/price_range.json": "r1",
+    }
+
+
+def test_shipped_lists_what_an_older_lock_has():
+    old = {"stages": {"train": {"outs": [{"path": "models/model.pkl", "md5": "m0"}]}}}
+    assert shipped(old) == {"models/model.pkl": "m0"}
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        ([], "hdb-resale_26.10.0"),  # first release of a month
+        (["hdb-resale_26.09.0", "hdb-resale_26.09.2"], "hdb-resale_26.10.0"),
+        (["hdb-resale_26.10.0", "hdb-resale_26.10.1"], "hdb-resale_26.10.2"),
+        (["hdb-resale_26.10.9", "hdb-resale_26.10.10"], "hdb-resale_26.10.11"),
+        (["other_26.10.4", "hdb-resale_26.10.x"], "hdb-resale_26.10.0"),  # ignored
+    ],
+)
+def test_name_counts_the_releases_of_the_latest_month_learned(tags, expected):
+    assert name("2026-10", tags) == expected
+
+
+def test_notes_describe_the_model_and_carry_the_attribution():
+    windows = pd.DataFrame(
+        {
+            "estimator": ["model", "model", "baseline"],
+            "period": ["test", "test", "test"],
+            "month": ["2025-11", "2026-10", "2026-10"],
+        }
+    )
+    text = notes(
+        "hdb-resale_26.10.0",
+        "hdb-resale_26.09.2",
+        {"model": {"test": {"mdape": 0.031419, "p90_ape": 0.086776}}},
+        {
+            "low": 0.931723,
+            "high": 1.065858,
+            "share": 0.8,
+            "test_coverage": 0.791268,
+            "latest_month": "2026-10",
+        },
+        {"accessed_at": "2026-11-15T02:03:04+00:00"},
+        windows,
+        train_months=24,
+    )
+
+    assert "registered from November 2024 to October 2026" in text
+    assert "| Data as of | 15 November 2026 |" in text
+    assert "within 3.1% of the resale price, 9 in 10 within 8.7%" in text
+    assert "6.8% below the estimate to 6.6% above" in text
+    assert "over the 2 months from November 2025 to October 2026" in text
+    assert "compare/hdb-resale_26.09.2...hdb-resale_26.10.0" in text
+    # The licence's attribution, with this snapshot's access date
+    assert "accessed on 2026-11-15 from data.gov.sg" in text
+    assert "Singapore Open Data Licence version 1.0" in text
+    assert "Not affiliated with or endorsed by" in text
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    """A project folder with the committed metrics; git answers from `history`."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "metrics").mkdir()
+    (tmp_path / "data/raw").mkdir(parents=True)
+    (tmp_path / "dvc.lock").write_text(yaml.safe_dump(lock(model="m2")))
+    (tmp_path / "params.yaml").write_text("model:\n  train_months: 24\n")
+    (tmp_path / "metrics/summary.json").write_text(
+        json.dumps({"model": {"test": {"mdape": 0.03, "p90_ape": 0.09}}})
+    )
+    (tmp_path / "metrics/price_range.json").write_text(
+        json.dumps(
+            {
+                "low": 0.93,
+                "high": 1.07,
+                "share": 0.8,
+                "test_coverage": 0.79,
+                "latest_month": "2026-10",
+            }
+        )
+    )
+    (tmp_path / "data/raw/snapshot.json").write_text(
+        json.dumps({"accessed_at": "2026-11-15T02:03:04+00:00"})
+    )
+    pd.DataFrame(
+        {"estimator": ["model"], "period": ["test"], "month": ["2026-10"]}
+    ).to_csv(tmp_path / "metrics/windows.csv", index=False)
+
+    history = {
+        "show": yaml.safe_dump(lock(model="m1")),
+        "tag": "hdb-resale_26.09.2\nhdb-resale_26.09.10\nhdb-resale_26.09.0\n",
+    }
+    monkeypatch.setattr(release, "_git", lambda command, *args: history[command])
+    return tmp_path, history
+
+
+def test_run_names_the_release_when_the_model_changed(project, capsys):
+    folder, _ = project
+
+    release.run("HEAD~1", folder / "notes.md")
+
+    assert capsys.readouterr().out == "hdb-resale_26.10.0\n"
+    # The previous release is the highest version, not the last in text order
+    assert "Changes since 26.09.10" in (folder / "notes.md").read_text()
+
+
+def test_run_makes_no_release_when_nothing_that_ships_changed(project, capsys):
+    folder, history = project
+    history["show"] = yaml.safe_dump(lock(model="m2"))
+
+    release.run("HEAD~1", folder / "notes.md")
+
+    assert capsys.readouterr().out == ""
+    assert not (folder / "notes.md").exists()
