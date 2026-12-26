@@ -1696,6 +1696,9 @@ api = [
     { name = "fastapi" },
     { name = "uvicorn" },
 ]
+monitoring = [
+    { name = "matplotlib" },
+]
 tracking = [
     { name = "boto3" },
     { name = "mlflow" },
@@ -1705,7 +1708,7 @@ tracking = [
 [package.dev-dependencies]
 dev = [
     { name = "dvc", extra = ["s3"] },
-    { name = "hdb-resale", extra = ["api", "tracking"] },
+    { name = "hdb-resale", extra = ["api", "monitoring", "tracking"] },
     { name = "httpx2" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1722,6 +1725,7 @@ requires-dist = [
     { name = "boto3", marker = "extra == 'tracking'", specifier = ">=1.43.106" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.168.0" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "matplotlib", marker = "extra == 'monitoring'", specifier = ">=3.11.2" },
     { name = "mlflow", marker = "extra == 'tracking'", specifier = ">=3.18.1" },
     { name = "pandas", specifier = ">=3.0.6" },
     { name = "pandera", specifier = ">=0.34.1" },
@@ -1731,12 +1735,12 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.56.0" },
 ]
-provides-extras = ["tracking", "api"]
+provides-extras = ["tracking", "monitoring", "api"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "dvc", extras = ["s3"], specifier = ">=3.67.1" },
-    { name = "hdb-resale", extras = ["api", "tracking"] },
+    { name = "hdb-resale", extras = ["api", "monitoring", "tracking"] },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
