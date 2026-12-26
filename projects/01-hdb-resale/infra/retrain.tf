@@ -44,10 +44,11 @@ resource "aws_iam_role_policy" "retrain" {
         Action   = "s3:*"
         Resource = "arn:aws:s3:::${local.bucket}/hdb-resale/terraform/*"
       },
-      # Log runs to the project's MLflow App
+      # Log runs to the project's MLflow App (sagemaker-mlflow:* is for the older
+      # tracking servers, not for Apps)
       {
         Effect   = "Allow"
-        Action   = "sagemaker-mlflow:*"
+        Action   = "sagemaker:CallMlflowAppApi"
         Resource = aws_sagemaker_mlflow_app.tracking.arn
       },
     ]
