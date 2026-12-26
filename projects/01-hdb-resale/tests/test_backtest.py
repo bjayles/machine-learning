@@ -102,6 +102,21 @@ def test_every_test_transaction_gets_one_estimate():
     assert predictions["resale_price"].notna().all()
 
 
+class LevelModel(SpyModel):
+    """A model that also says which location level each estimate used."""
+
+    def location_level(self, test: pd.DataFrame) -> pd.Series:
+        return pd.Series("street", index=test.index)
+
+
+def test_records_the_location_level_when_the_model_reports_it():
+    data = make_clean(MONTHS, rows_per_month=4)
+
+    assert "location_level" not in backtest(data, SpyModel(), n_windows=3).columns
+    predictions = backtest(data, LevelModel(), n_windows=3)
+    assert (predictions["location_level"] == "street").all()
+
+
 def test_too_few_months_fails_loudly():
     # 6 months = 5 complete ones: 5 windows would leave the first with nothing to train on
     with pytest.raises(ValueError, match="months"):
