@@ -74,3 +74,11 @@ _Avoid_: Retrain PR, data update
 **Normal month**:
 A monthly refresh whose newest test month looks like the previous ones (its sales, its error, its coverage, and no lost rows), so it may merge without a human (ADR-0013).
 _Avoid_: Healthy month, sanity check
+
+**Live month**:
+A complete month of sales after the deployed model's training data, scored once by monitoring with the model that was live then.
+_Avoid_: Production month, out-of-sample month
+
+**Revision**:
+A sale HDB added to or removed from a month an earlier snapshot already had (a corrected sale counts as one of each).
+_Avoid_: Data change, restatement

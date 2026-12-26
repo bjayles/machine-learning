@@ -146,7 +146,7 @@ one building block, when a problem calls for it.
 | 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically | uv package and CLI, smoke test, coverage floor |
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
-| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, SageMaker AI serverless MLflow, AWS service quotas |
+| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, monitoring record and figures (matplotlib), SageMaker AI serverless MLflow, AWS service quotas |
 
 ### How the pieces fit together
 
@@ -168,7 +168,7 @@ flowchart LR
     tf["<b>Terraform</b><br/>describes the AWS resources · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
     job["<b>Monthly refresh</b><br/>scheduled: retrain, PR, merges if normal · step 7"]
-    mon["<b>Monitoring</b><br/>estimates vs new sales · step 7"]
+    mon["<b>Monitoring</b><br/>deployed model vs new sales, figures · step 7"]
 
     src -- "ingest" --> snap --> pipe
     code --> pipe
@@ -178,13 +178,12 @@ flowchart LR
     release -- "built by CI" --> image -- "deployed by CI" --> aws --> api
     tf -- "creates" --> aws
     api --> demo -.-> buyer
-    src -. "new sales" .-> mon
-    api -.-> mon
     src -- "monthly" --> job -- "new snapshot,<br/>dvc repro" --> snap
     job -- "PR" --> ci
+    job -- "scores the deployed model" --> mon
 
     classDef todo stroke-dasharray: 5 5
-    class buyer,mon todo
+    class buyer todo
 ```
 
 Solid: what exists today. Dashed: the building blocks and links to come, so
@@ -296,6 +295,17 @@ CI checks it like any PR. If the newest month looks like the previous ones
 PR merges by itself; otherwise it waits for a human, labelled `needs-human`
 ([ADR-0013](docs/adr/0013-monthly-refresh-merges-itself-when-the-month-is-normal.md)).
 It can also be run by hand from the Actions tab.
+
+**Monitoring:** after retraining, the same job scores the model that was
+deployed on the months it had never seen (`hdb-resale monitor`), adds them to
+[monitoring/record.csv](monitoring/record.csv), and counts the sales HDB added
+to or removed from months already downloaded (listed in the PR). It then redraws
+two figures. Grey is the backtest, a model retrained every month; blue is the
+deployed model.
+
+![Average error per month: backtest and deployed model](monitoring/error.png)
+
+![Share of prices inside the price range per month, overall and by location level](monitoring/coverage.png)
 
 **Protections**, repo-wide: a secret scan on every PR and of the whole history,
 CodeQL code scanning, Dependabot alerts and grouped update PRs
