@@ -443,7 +443,7 @@ anywhere. Access is restricted, and the demo can be shown live on request
 ## Data licence and attribution
 
 Contains information from *Resale flat prices based on registration date
-from Jan-2017 onwards* accessed on 2026-10-13 from data.gov.sg (Housing &
+from Jan-2017 onwards* accessed on 2026-12-26 from data.gov.sg (Housing &
 Development Board), which is made available under the terms of the
 [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).
 
