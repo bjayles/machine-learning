@@ -65,7 +65,9 @@ def backtest(
 
     Returns:
         The test months' transactions, with an `estimate` column next to the
-        real `resale_price`. `month` identifies the backtest window.
+        real `resale_price`. `month` identifies the backtest window. Models that
+        report it (`location_level()`) add a `location_level` column: the finest
+        location each estimate used, for monitoring the fallbacks.
     """
     data = CLEAN_SCHEMA.validate(data)
 
@@ -90,7 +92,10 @@ def backtest(
         model.fit(training_window(data, test_month, train_months))
         # The model gets the test transactions without their prices: no peeking
         estimates = model.predict(test.drop(columns="resale_price"))
-        windows.append(test.assign(estimate=list(estimates)))
+        window = test.assign(estimate=list(estimates))
+        if hasattr(model, "location_level"):
+            window["location_level"] = list(model.location_level(test))
+        windows.append(window)
 
     return pd.concat(windows)
 
