@@ -6,7 +6,7 @@ How changes reach `main`, and which credentials to use.
 
 Every change lives on its own branch and reaches `main` through a PR that Bertrand reviews and merges himself. Commit in small, self-contained steps on that branch; the `no-commit-to-branch` hook refuses commits made on `main`.
 
-A PR that changes a project's pipeline code (the `src/` files its `dvc.yaml` stages depend on), `params.yaml` or `dvc.yaml` ends its description with one plain-words line: `Release note: <what changes for someone using the estimates>`. The next release's notes list it under Method; without it, they fall back to the PR title. Write it for a reader who doesn't read code: the change and its effect, no file or function names.
+A PR that changes a project's pipeline code (the `src/` files its `dvc.yaml` stages depend on), `params.yaml`, `dvc.yaml` or its `uv.lock` ends its description with one plain-words line: `Release note: <what changes for someone using the estimates>`. The next release's notes list it under Method; without it, they fall back to the PR title. Write it for a reader who doesn't read code: the change and its effect, no file or function names.
 
 ## Project README diagrams
 

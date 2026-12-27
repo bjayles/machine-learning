@@ -146,7 +146,7 @@ one building block, when a problem calls for it.
 | 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically | uv package and CLI, smoke test, coverage floor |
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
-| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, monitoring record and figures (matplotlib), SageMaker AI serverless MLflow, AWS service quotas |
+| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), SageMaker AI serverless MLflow, AWS service quotas |
 | 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center, results made in CI only |
 
 ### How the pieces fit together
@@ -303,11 +303,18 @@ where prices fall against the range, the market's move, and the sales HDB added
 to or removed from months already downloaded. Statistics go to
 [monitoring/](monitoring/README.md), by month and by location level, flat type
 and town; the PR lists the new month. It then redraws two figures. Grey is the
-backtest, a model retrained every month; blue is the model buyers were using.
+backtest, a model retrained every month; blue is the model actually released.
 
 ![Average error per month: backtest and deployed model](monitoring/error.png)
 
-![Share of prices inside the price range per month, overall and by location level](monitoring/coverage.png)
+![Share of prices inside the price range per month: backtest and released model](monitoring/coverage.png)
+
+**Quarterly upkeep:** on the 1st of January, April, July and October, a second
+bot job ([workflow](../../.github/workflows/hdb-resale-upkeep.yml)) updates every
+Python library, reruns the whole pipeline on the same data, and opens a PR that
+lists what moved. It never merges itself. Kept apart from the monthly refresh, so a
+change in the figures can be traced to the data or to the libraries. Security
+fixes don't wait: Dependabot opens them at once.
 
 **Protections**, repo-wide: a secret scan on every PR and of the whole history,
 CodeQL code scanning, Dependabot alerts and grouped update PRs
