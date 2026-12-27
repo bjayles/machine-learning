@@ -33,8 +33,8 @@ stages:
       size: 2693356
     - path: src/hdb_resale/backtest.py
       hash: md5
-      md5: 3636b5c9784bcc430f9e9dca1a6ea2a3
-      size: 4889
+      md5: 6a469e14eecf579f121639647354d289
+      size: 5190
     - path: src/hdb_resale/baselines.py
       hash: md5
       md5: b3450582c9e0e53569105ad1c51ee868
@@ -71,8 +71,8 @@ stages:
       size: 2693356
     - path: src/hdb_resale/backtest.py
       hash: md5
-      md5: 3636b5c9784bcc430f9e9dca1a6ea2a3
-      size: 4889
+      md5: 6a469e14eecf579f121639647354d289
+      size: 5190
     - path: src/hdb_resale/models.py
       hash: md5
       md5: 74b2a157d852c72004f80658e331fc01
@@ -100,8 +100,8 @@ stages:
     outs:
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 38c664543778a433b4dde49c5515ed39
-      size: 1080256
+      md5: 70bb1a666d275c20e589be48346cb854
+      size: 1083937
   evaluate:
     cmd: hdb-resale evaluate
     deps:
@@ -111,8 +111,8 @@ stages:
       size: 597979
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 38c664543778a433b4dde49c5515ed39
-      size: 1080256
+      md5: 70bb1a666d275c20e589be48346cb854
+      size: 1083937
     - path: src/hdb_resale/evaluate.py
       hash: md5
       md5: 75ae23fe4373e491371ee653a9819b15
@@ -143,8 +143,8 @@ stages:
       size: 2693356
     - path: src/hdb_resale/backtest.py
       hash: md5
-      md5: 3636b5c9784bcc430f9e9dca1a6ea2a3
-      size: 4889
+      md5: 6a469e14eecf579f121639647354d289
+      size: 5190
     - path: src/hdb_resale/models.py
       hash: md5
       md5: 74b2a157d852c72004f80658e331fc01
@@ -223,15 +223,15 @@ stages:
     outs:
     - path: metrics/mlflow_run.json
       hash: md5
-      md5: c3200ea0289e2c1d157e528b507ff6d5
+      md5: 83fca69c7019aeff0b8393ce5b507693
       size: 58
   price-range:
     cmd: hdb-resale price-range
     deps:
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 38c664543778a433b4dde49c5515ed39
-      size: 1080256
+      md5: 70bb1a666d275c20e589be48346cb854
+      size: 1083937
     - path: src/hdb_resale/price_range.py
       hash: md5
       md5: 2ab79fd0ee066f447179706ed9154c94

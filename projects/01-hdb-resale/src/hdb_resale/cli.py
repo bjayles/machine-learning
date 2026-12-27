@@ -6,7 +6,7 @@ what was typed (which subcommand, which options) and calls the matching function
 elsewhere. Each pipeline stage's own work lives in `stages/`, which is what dvc.yaml
 tracks, so editing this file never makes DVC rerun the pipeline.
 
-Subcommands (all but `ingest`, `gate`, `check-month`, `release` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
+Subcommands (all but `ingest`, `gate`, `check-month`, `monitor`, `release` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
     ingest             Download a full snapshot of the resale dataset (see ingest.py).
     clean              Clean the raw snapshot into data/interim (see stages/clean.py).
     backtest-baseline  Backtest the reference baseline on both periods.
@@ -19,6 +19,7 @@ Subcommands (all but `ingest`, `gate`, `check-month`, `release` and `serve` are 
     serve              Run the estimation API on this machine (see api.py).
     gate               Check this change's committed metrics against main's (see gate.py).
     check-month        Check that a monthly refresh looks normal (see normal_month.py).
+    monitor            Score the deployed model on the new months, redraw the figures (see monitoring.py).
     release            Name and describe the release this commit makes, if any (see release.py).
 
 Settings (the model's, the baseline's, the backtest's, the range's) come from params.yaml.
@@ -29,7 +30,7 @@ Run `uv run hdb-resale --help` (or `... ingest --help`) to list them and their o
 import argparse
 from pathlib import Path
 
-from hdb_resale import gate, normal_month, release
+from hdb_resale import gate, monitoring, normal_month, release
 from hdb_resale.ingest import ingest
 from hdb_resale.stages import (
     backtest_baseline,
@@ -153,6 +154,17 @@ def main() -> None:
         help="The git revision holding the previous snapshot (default: origin/main).",
     )
 
+    # hdb-resale monitor: how did the deployed model do on the months after it?
+    monitor_parser = subcommands.add_parser(
+        "monitor",
+        help="Score the deployed model on the new months and redraw the figures.",
+    )
+    monitor_parser.add_argument(
+        "--base",
+        default="origin/main",
+        help="The git revision holding the deployed model (default: origin/main).",
+    )
+
     # hdb-resale release: does this commit ship a new model, and under which name?
     release_parser = subcommands.add_parser(
         "release", help="Name and describe the release this commit makes, if any."
@@ -171,26 +183,29 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if args.command == "ingest":
-        metadata = ingest(args.out_dir)
-        print(f"Saved {metadata['rows']:,} rows to {args.out_dir / metadata['file']}")
-    elif args.command == "clean":
-        clean.run(args.raw, args.out)
-    elif args.command == "evaluate":
-        evaluate.run()
-    elif args.command == "places":
-        places.run()
-    elif args.command == "serve":
-        _serve(args.host, args.port)
-    elif args.command == "gate":
-        gate.run(args.base, args.accept_regression)
-    elif args.command == "check-month":
-        normal_month.run(args.base)
-    elif args.command == "release":
-        release.run(args.base, args.notes)
+    # The commands that aren't pipeline stages, each with its own options
+    commands = {
+        "ingest": lambda: _ingest(args.out_dir),
+        "clean": lambda: clean.run(args.raw, args.out),
+        "evaluate": evaluate.run,
+        "places": places.run,
+        "serve": lambda: _serve(args.host, args.port),
+        "gate": lambda: gate.run(args.base, args.accept_regression),
+        "check-month": lambda: normal_month.run(args.base),
+        "monitor": lambda: monitoring.run(args.base),
+        "release": lambda: release.run(args.base, args.notes),
+    }
+    if args.command in commands:
+        commands[args.command]()
     else:
         stage, _ = STAGES[args.command]
         stage.run(args.params)
+
+
+def _ingest(out_dir: Path) -> None:
+    """Download a snapshot and say where it went."""
+    metadata = ingest(out_dir)
+    print(f"Saved {metadata['rows']:,} rows to {out_dir / metadata['file']}")
 
 
 def _serve(host: str, port: int) -> None:
