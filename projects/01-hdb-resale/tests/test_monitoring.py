@@ -15,8 +15,10 @@ from hdb_resale import monitoring
 from hdb_resale.monitoring import (
     backtest_sales,
     live_sales,
+    market_move,
     revisions,
     scores,
+    segments,
     summary,
     update,
 )
@@ -41,10 +43,11 @@ def sales_table(*rows: tuple) -> pd.DataFrame:
     )
 
 
-def test_scores_count_prices_inside_the_range_per_month_and_level():
+def test_scores_say_where_prices_fall_against_the_range():
     sales = sales_table(
         ("2026-10", 100, 100, "block"),  # exact: inside
-        ("2026-10", 120, 100, "block"),  # 20% above: outside
+        ("2026-10", 120, 100, "block"),  # 20% above the estimate: above the range
+        ("2026-10", 80, 100, "street"),  # 20% below: below the range
         ("2026-10", 105, 100, "street"),  # inside
         ("2026-11", 95, 100, "block"),  # inside
     )
@@ -52,14 +55,54 @@ def test_scores_count_prices_inside_the_range_per_month_and_level():
     table = scores(sales)
 
     october = table.loc[pd.Period("2026-10", freq="M")]
-    assert october["sales"] == 3
-    assert october["coverage"] == pytest.approx(2 / 3)
-    assert (october["sales_block"], october["coverage_block"]) == (2, 0.5)
-    assert (october["sales_street"], october["coverage_street"]) == (1, 1.0)
-    # No sale at town level: no coverage to report
-    assert october["sales_town"] == 0
-    assert pd.isna(october["coverage_town"])
-    assert table.loc[pd.Period("2026-11", freq="M"), "mdape"] == pytest.approx(5 / 95)
+    assert october["sales"] == 4
+    assert (october["coverage"], october["below_range"], october["above_range"]) == (
+        0.5,
+        0.25,
+        0.25,
+    )
+    november = table.loc[pd.Period("2026-11", freq="M")]
+    assert november["mdape"] == pytest.approx(5 / 95)
+    assert november["mae"] == 5
+    assert november["bias"] < 0  # sold below the estimate: estimates too high
+
+
+def test_segments_score_each_group_separately():
+    sales = sales_table(
+        ("2026-10", 100, 100, "block"),
+        ("2026-10", 120, 100, "street"),
+    ).assign(flat_type="4 ROOM", town="BEDOK")
+
+    table = segments(sales)
+
+    rows = {(r.group, r.value): r for r in table.itertuples()}
+    assert set(rows) == {
+        ("flat_type", "4 ROOM"),
+        ("location_level", "block"),
+        ("location_level", "street"),
+        ("town", "BEDOK"),
+    }
+    assert (
+        rows["location_level", "block"].sales,
+        rows["location_level", "block"].coverage,
+    ) == (1, 1.0)
+    assert rows["location_level", "street"].coverage == 0.0
+    assert rows["town", "BEDOK"].sales == 2
+
+
+def test_market_move_is_the_change_in_median_price_per_sqm():
+    cleaned = pd.DataFrame(
+        {
+            "month": [pd.Period(m, freq="M") for m in ["2026-10", "2026-11"]],
+            "resale_price": [500_000.0, 525_000.0],
+            "floor_area_sqm": [100.0, 100.0],
+        }
+    )
+
+    move = market_move(cleaned)
+
+    assert pd.isna(move.iloc[0])  # nothing to compare the first month with
+    assert move.iloc[1] == pytest.approx(0.05)
 
 
 def test_backtest_sales_use_the_range_known_before_each_month():
@@ -147,16 +190,16 @@ def test_summary_lists_the_months_and_the_revisions():
             "month": ["2026-11"],
             "sales": [2105],
             "log_mae": [0.0453],
+            "bias": [0.004],
             "coverage": [0.78],
-            "sales_street": [40],
-            "sales_town": [2],
+            "market_move": [0.012],
         }
     )
     changes = pd.DataFrame({"month": ["2026-09"], "added": [3], "removed": [1]})
 
     text = summary(live, changes)
 
-    assert "| 2026-11 | 2,105 | 4.5% | 78.0% | 42 sales |" in text
+    assert "| 2026-11 | 2,105 | 4.5% | +0.4% | 78.0% | +1.2% |" in text
     assert "| 2026-09 | 3 | 1 |" in text
     assert "none" in summary(live.iloc[:0], changes.iloc[:0])
 
@@ -207,6 +250,9 @@ def test_run_records_the_live_months_and_draws_the_figures(tmp_path, monkeypatch
     assert list(record["month"]) == ["2017-03", "2017-04"]
     assert set(record["model_data_to"]) == {"2017-02"}
     assert set(record["data_accessed"]) == {"2017-05-20"}
+    by_group = pd.read_csv("monitoring/segments.csv", dtype={"month": str})
+    assert set(by_group["group"]) == {"location_level", "flat_type", "town"}
+    assert set(by_group["month"]) == {"2017-03", "2017-04"}
     assert (tmp_path / "monitoring/error.png").stat().st_size > 0
     assert (tmp_path / "monitoring/coverage.png").stat().st_size > 0
 

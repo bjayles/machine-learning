@@ -297,11 +297,12 @@ PR merges by itself; otherwise it waits for a human, labelled `needs-human`
 It can also be run by hand from the Actions tab.
 
 **Monitoring:** after retraining, the same job scores the model that was
-deployed on the months it had never seen (`hdb-resale monitor`), adds them to
-[monitoring/record.csv](monitoring/record.csv), and counts the sales HDB added
-to or removed from months already downloaded (listed in the PR). It then redraws
-two figures. Grey is the backtest, a model retrained every month; blue is the
-deployed model.
+deployed on the months it had never seen (`hdb-resale monitor`): error, bias,
+where prices fall against the range, the market's move, and the sales HDB added
+to or removed from months already downloaded. Statistics go to
+[monitoring/](monitoring/README.md), by month and by location level, flat type
+and town; the PR lists the new month. It then redraws two figures. Grey is the
+backtest, a model retrained every month; blue is the model buyers were using.
 
 ![Average error per month: backtest and deployed model](monitoring/error.png)
 
