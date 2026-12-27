@@ -6,16 +6,24 @@ fingerprints in dvc.lock: the model, the table of places, the price range. Chang
 don't touch them (docs, tests) make no release (ADR-0011).
 
 Its name is `hdb-resale_YY.MM.N`: YY.MM is the latest month the model learned from, N
-counts the releases made from it. Its notes are written from the committed metrics.
+counts the releases made from it. Its notes are written from the committed metrics, and
+start with what changed since the previous release: in short, in plain words, then the
+data, the method (each merged PR's "Release note:" line) and the results, before and
+after. The sentences come from templates, the PR lines from their authors: nothing is
+published that wasn't reviewed.
 """
 
+import io
 import json
+import re
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import pandas as pd
 import yaml
 
+from hdb_resale.monitoring import RECORD
 from hdb_resale.stages.common import (
     MODEL,
     PLACES,
@@ -76,6 +84,111 @@ def name(latest_month: str, tags: list[str]) -> str:
     return f"{PREFIX}{month}.{max(taken) + 1 if taken else 0}"
 
 
+class Change(NamedTuple):
+    """A merged PR that changed how the model is built: its number and release note."""
+
+    number: int
+    note: str
+
+
+def what_changed(
+    previous: str,
+    before: dict,
+    after: dict,
+    revised: tuple[int, int],
+    method: list[Change],
+) -> str:
+    """The "What changed" section of the notes, in Markdown.
+
+    Args:
+        previous: The previous release's name.
+        before: The previous release's `summary` (summary.json's test scores of the
+            model), `price_range` and `latest_month`.
+        after: The same for this release.
+        revised: Sales HDB added to and removed from months already downloaded since.
+        method: The merged PRs that changed the pipeline's code or settings since.
+    """
+    old, new = (pd.Period(x["latest_month"], freq="M") for x in (before, after))
+    months = (new - old).n
+    if months > 0:
+        data = (
+            f"The model learned from {months} more month{'s' if months > 1 else ''} of"
+            f" sales, up to {new.strftime('%B %Y')}."
+        )
+        sales = f"Sales up to {new.strftime('%B %Y')}, from {old.strftime('%B %Y')}."
+    else:
+        data = "The model learned from the same months of sales."
+        sales = f"The same sales, up to {new.strftime('%B %Y')}."
+    added, removed = revised
+    if added or removed:
+        corrections = (
+            f"HDB corrected months already downloaded: {_sales(added)} added,"
+            f" {_sales(removed)} removed."
+        )
+    else:
+        corrections = "HDB made no corrections to months already downloaded."
+    how = (
+        "The way the model is built changed (see Method)."
+        if method
+        else "The way the model is built didn't change."
+    )
+    gap_before, gap_after = (x["summary"]["log_mae"] for x in (before, after))
+    if abs(gap_after - gap_before) < 0.001:
+        accuracy = f"Accuracy is about the same: an average gap of {gap_after:.1%}."
+    else:
+        word = "better" if gap_after < gap_before else "worse"
+        accuracy = (
+            f"Accuracy is slightly {word}: an average gap of {gap_after:.1%}, from"
+            f" {gap_before:.1%}."
+        )
+
+    rows = [
+        ("Typical error (half the estimates within)", "mdape", "summary", "{:.1%}"),
+        ("9 in 10 estimates within", "p90_ape", "summary", "{:.1%}"),
+        ("Average gap between estimate and price", "log_mae", "summary", "{:.1%}"),
+        ("Bias (> 0: estimates too low)", "bias", "summary", "{:+.1%}"),
+        (
+            "Prices inside the range, test period",
+            "test_coverage",
+            "price_range",
+            "{:.1%}",
+        ),
+    ]
+    table = [f"| | {previous.removeprefix(PREFIX)} | This release |", "|---|---|---|"]
+    for label, key, source, fmt in rows:
+        table.append(
+            f"| {label} | {fmt.format(before[source][key])} |"
+            f" {fmt.format(after[source][key])} |"
+        )
+    width = [
+        x["price_range"]["high"] - x["price_range"]["low"] for x in (before, after)
+    ]
+    table.append(f"| Width of the price range | {width[0]:.1%} | {width[1]:.1%} |")
+
+    lines = [
+        f"## What changed since {previous.removeprefix(PREFIX)}",
+        "",
+        f"**In short:** {data} {how} {accuracy}",
+        "",
+        f"**Data:** {sales} {corrections}",
+        "",
+        "**Method:**" + ("" if method else " no change."),
+    ]
+    lines += [f"- {change.note} (#{change.number})" for change in method]
+    lines += ["", "**Results**, on the test period:", "", *table, ""]
+    return "\n".join(lines)
+
+
+def release_note(body: str, title: str) -> str:
+    """A PR's plain-words "Release note:" line, or its title if it has none."""
+    found = re.search(r"^Release note:\s*(.+)$", body or "", flags=re.MULTILINE)
+    return found.group(1).strip() if found else title
+
+
+def _sales(count: int) -> str:
+    return "none" if count == 0 else f"{count} sale{'s' if count > 1 else ''}"
+
+
 def notes(
     tag: str,
     previous: str | None,
@@ -84,6 +197,7 @@ def notes(
     snapshot: dict,
     windows: pd.DataFrame,
     train_months: int,
+    changes_section: str = "",
 ) -> str:
     """The release notes, in Markdown: what the model is, how good, the files, notices.
 
@@ -95,6 +209,7 @@ def notes(
         snapshot: data/raw/snapshot.json.
         windows: metrics/windows.csv, for the test period's months.
         train_months: How many months the model learns from (params.yaml).
+        changes_section: `what_changed()`, placed first (empty for the first release).
     """
     latest = pd.Period(price_range["latest_month"], freq="M")
     first = latest - (train_months - 1)
@@ -113,6 +228,8 @@ def notes(
         else "First automatic release."
     )
     return f"""Published automatically: this commit changed the model that ships (ADR-0011). {changes}
+
+{changes_section}## This release
 
 | | |
 |---|---|
@@ -163,18 +280,97 @@ def run(base: str, notes_path: Path, params_path: Path = Path("params.yaml")) ->
     price_range = json.loads(PRICE_RANGE.read_text())
     tag = name(price_range["latest_month"], tags)
     released = sorted(tags, key=_version)
+    previous = released[-1] if released else None
+    summary = json.loads(SUMMARY.read_text())
     notes_path.write_text(
         notes(
             tag,
-            released[-1] if released else None,
-            json.loads(SUMMARY.read_text()),
+            previous,
+            summary,
             price_range,
             json.loads(SNAPSHOT_INFO.read_text()),
             pd.read_csv(WINDOWS),
             load_params(params_path)["model"]["train_months"],
+            _changes_since(previous, summary, price_range) if previous else "",
         )
     )
     print(tag)
+
+
+def _changes_since(previous: str, summary: dict, price_range: dict) -> str:
+    """Gather what `what_changed()` needs: the previous release, revisions, PRs."""
+    old_range = json.loads(_git("show", f"{previous}:./{PRICE_RANGE}"))
+    old_summary = json.loads(_git("show", f"{previous}:./{SUMMARY}"))
+    before = {
+        "summary": old_summary["model"]["test"],
+        "price_range": old_range,
+        "latest_month": old_range["latest_month"],
+    }
+    after = {
+        "summary": summary["model"]["test"],
+        "price_range": price_range,
+        "latest_month": price_range["latest_month"],
+    }
+    return what_changed(
+        previous, before, after, _revisions_since(previous), _method_changes(previous)
+    )
+
+
+def _revisions_since(previous: str) -> tuple[int, int]:
+    """Sales HDB added and removed in past months, per monitoring/record.csv."""
+    if not RECORD.exists():
+        return 0, 0
+    record = pd.read_csv(RECORD, dtype={"month": str})
+    try:
+        known = pd.read_csv(
+            io.StringIO(_git("show", f"{previous}:./{RECORD}")), dtype={"month": str}
+        )["month"]
+    except subprocess.CalledProcessError:  # the release predates monitoring
+        known = pd.Series(dtype=str)
+    new = record[~record["month"].isin(known)]
+    # One count per refresh: every month a refresh scores carries its revisions
+    per_refresh = new.drop_duplicates("data_accessed")
+    return int(per_refresh["past_rows_added"].sum()), int(
+        per_refresh["past_rows_removed"].sum()
+    )
+
+
+def _method_changes(previous: str) -> list[Change]:
+    """The PRs merged since `previous` that changed the pipeline's code or settings.
+
+    That is the code a stage depends on in dvc.yaml (not its data or metrics, which
+    every monthly refresh changes), params.yaml, or dvc.yaml itself.
+    """
+    prefix = _git("rev-parse", "--show-prefix").strip()
+    stages = yaml.safe_load(Path("dvc.yaml").read_text())["stages"].values()
+    method = {
+        f"{prefix}{dep}"
+        for stage in stages
+        for dep in stage.get("deps", [])
+        if dep.startswith("src/")
+    }
+    method |= {f"{prefix}params.yaml", f"{prefix}dvc.yaml"}
+    changes = []
+    merges = _git(
+        "log", "--merges", "--first-parent", "--format=%H %s", f"{previous}..HEAD"
+    )
+    for line in reversed(merges.splitlines()):
+        commit, subject = line.split(" ", 1)
+        number = re.search(r"#(\d+)", subject)
+        files = set(_git("diff", "--name-only", f"{commit}^1", commit).split())
+        if number and files & method:
+            pr = json.loads(_gh("pr", "view", number.group(1), "--json", "title,body"))
+            changes.append(
+                Change(int(number.group(1)), release_note(pr["body"], pr["title"]))
+            )
+    return changes
+
+
+def _gh(*command: str) -> str:
+    """Run the GitHub CLI (GH_TOKEN in CI), fail loudly, return what it prints."""
+    return subprocess.run(
+        ["gh", *command], capture_output=True, text=True, check=True
+    ).stdout
 
 
 def _version(tag: str) -> tuple[int, ...]:

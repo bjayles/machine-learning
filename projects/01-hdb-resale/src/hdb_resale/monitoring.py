@@ -177,6 +177,17 @@ def update(record: pd.DataFrame, live: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([record, new], ignore_index=True)
 
 
+def live_release(tags: list[str], latest_month: str) -> str:
+    """The release made from a model that learned up to `latest_month`, if any.
+
+    Several can share a month (code changes): the latest one is the one that was live.
+    Empty if none was made, e.g. when its release failed.
+    """
+    month = f"hdb-resale_{latest_month[2:4]}.{latest_month[5:7]}."
+    numbers = [int(tag.removeprefix(month)) for tag in tags if tag.startswith(month)]
+    return f"{month}{max(numbers)}" if numbers else ""
+
+
 def summary(live: pd.DataFrame, changes: pd.DataFrame) -> str:
     """Markdown for the monthly PR: the live months scored, then HDB's revisions."""
     lines = ["| Month | Sales | Average gap | Bias | In range | Market move |"]
@@ -214,7 +225,12 @@ def run(base: str, params_path: Path = Path("params.yaml")) -> None:
     cleaned = pd.read_parquet(CLEANED)
     sales = live_sales(model, shipped["low"], shipped["high"], cleaned)
     live = scores(sales).join(market_move(cleaned))
-    live = live.reset_index().assign(model_data_to=str(model.latest_month_))
+    live = live.reset_index().assign(
+        model_data_to=str(model.latest_month_),
+        release=live_release(
+            _git("tag", "--list", "hdb-resale_*").split(), str(model.latest_month_)
+        ),
+    )
     live["month"] = live["month"].astype(str)
     by_group = segments(sales).assign(month=lambda d: d["month"].astype(str))
 
