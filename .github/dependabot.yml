@@ -1,15 +1,16 @@
 # Dependabot: which update PRs GitHub may open by itself, grouped to stay few.
 #
-# Python libraries: security fixes only, all projects in one PR. Routine updates are
-# done by hand with a pipeline rerun, since a new library version can change a model.
-# Everything else (Docker images, GitHub Actions): one PR a month.
+# Python libraries: security fixes only, all projects in one PR, as soon as they exist.
+# Routine updates need a pipeline rerun, since a new library version can change a model.
+# Everything else (Docker images, GitHub Actions): one PR a quarter. The quarterly upkeep
+# workflow (hdb-resale-upkeep.yml) updates the Python libraries and reruns the pipeline.
 
 version: 2
 
 multi-ecosystem-groups:
-  monthly:
+  quarterly:
     schedule:
-      interval: monthly
+      interval: quarterly
 
 updates:
   - package-ecosystem: uv
@@ -17,7 +18,7 @@ updates:
       - /
       - /projects/*
     schedule:
-      interval: monthly
+      interval: quarterly
     open-pull-requests-limit: 0  # no routine updates; security fixes are not affected
     groups:
       python-security:
@@ -28,7 +29,7 @@ updates:
     directories:
       - /projects/*
     patterns: ["*"]
-    multi-ecosystem-group: monthly
+    multi-ecosystem-group: quarterly
     ignore:
       # Patch versions only: moving to another Python is our decision, for the whole project
       - dependency-name: python
@@ -37,4 +38,4 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     patterns: ["*"]
-    multi-ecosystem-group: monthly
+    multi-ecosystem-group: quarterly
