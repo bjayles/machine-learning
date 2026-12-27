@@ -251,11 +251,12 @@ def test_method_changes_are_the_prs_that_touched_the_pipeline(tmp_path, monkeypa
     )
     git = {
         "rev-parse": "projects/01-hdb-resale/\n",
-        "log": "c2 Merge pull request #60 from x/monthly-refresh\nc1 Merge pull request #59 from x/model\n",
+        "log": "c3 Merge pull request #61 from x/upkeep\nc2 Merge pull request #60 from x/monthly-refresh\nc1 Merge pull request #59 from x/model\n",
     }
     files = {
         "c1": "projects/01-hdb-resale/src/hdb_resale/models.py\n",
         "c2": "projects/01-hdb-resale/metrics/summary.json\n",
+        "c3": "projects/01-hdb-resale/uv.lock\n",
     }
     monkeypatch.setattr(
         release,
@@ -271,5 +272,6 @@ def test_method_changes_are_the_prs_that_touched_the_pipeline(tmp_path, monkeypa
     )
 
     assert release._method_changes("hdb-resale_26.09.2") == [
-        release.Change(59, "Better at street level.")
+        release.Change(59, "Better at street level."),
+        release.Change(61, "Better at street level."),
     ]

@@ -1,0 +1,139 @@
+# The quarterly upkeep of the HDB resale project's libraries: updates every Python library
+# to its latest allowed version, reruns the whole pipeline on them (a new version can
+# change estimates slightly), and opens a PR as the project's bot. It never merges itself:
+# a human reads what moved and merges. Kept apart from the monthly refresh, so a change in
+# the monitoring figures can be traced to the data or to the libraries, not both.
+# Security fixes don't wait for it: Dependabot opens those at once. Runs on the 1st of
+# January, April, July and October; run it by hand from the Actions tab.
+name: hdb-resale-upkeep
+
+on:
+  schedule:
+    - cron: "0 2 1 1,4,7,10 *"  # 02:00 UTC, 10:00 in Singapore
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+# Never alongside the monthly refresh: both rerun the pipeline and push to the DVC storage
+concurrency: hdb-resale-retrain
+
+env:
+  AWS_REGION: ap-southeast-1
+
+jobs:
+  upkeep:
+    # The monthly refresh's environment: the same bot, role and MLflow App, main only
+    environment: monthly-retrain
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: projects/01-hdb-resale
+    steps:
+      - id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ vars.RESALE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESALE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # the push below passes the bot's token explicitly
+
+      # An upkeep still waiting for review: don't open a second one
+      - name: Stop if an upkeep is still open
+        id: open
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          open=$(gh pr list --label upkeep --state open --json url --jq '.[].url')
+          if [ -n "$open" ]; then
+            echo "An upkeep is still open: $open"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        if: steps.open.outputs.skip != 'true'
+
+      # Within the ranges pyproject.toml allows; lists what moved for the PR
+      - name: Update the libraries
+        id: libraries
+        if: steps.open.outputs.skip != 'true'
+        run: |
+          uv lock --upgrade 2>&1 | tee lock.txt
+          if git diff --quiet uv.lock; then
+            echo "Every library is already at its latest version: nothing to do."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            grep -E '^(Updated|Added|Removed) ' lock.txt > updated.txt || true
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "count=$(wc -l < updated.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.libraries.outputs.changed == 'true'
+        run: uv sync --locked
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        if: steps.libraries.outputs.changed == 'true'
+        with:
+          role-to-assume: ${{ vars.HDB_RESALE_RETRAIN_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true  # the repo is public, and so are these logs
+
+      # Same data, new libraries: DVC can't see a library change, so every stage reruns
+      - name: Rerun the pipeline
+        if: steps.libraries.outputs.changed == 'true'
+        env:
+          MLFLOW_TRACKING_URI: ${{ vars.HDB_RESALE_MLFLOW_URI }}
+        run: |
+          uv run dvc pull data/raw/resale.csv
+          uv run dvc repro --force
+          uv run dvc push
+          uv run dvc metrics diff HEAD --md --precision 4 > metrics.md
+
+      - name: Open the PR
+        if: steps.libraries.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}
+          COUNT: ${{ steps.libraries.outputs.count }}
+        run: |
+          id=$(gh api "/users/${BOT}%5Bbot%5D" --jq .id)
+          git config user.name "${BOT}[bot]"
+          git config user.email "${id}+${BOT}[bot]@users.noreply.github.com"
+
+          today=$(date -u +%Y-%m-%d)
+          branch="upkeep-${today}"
+          git switch -c "$branch"
+          git add uv.lock dvc.lock metrics
+          git commit -m "Quarterly upkeep: ${COUNT} libraries updated, pipeline rerun"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
+
+          {
+            echo "The quarterly upkeep: every Python library updated to its latest allowed"
+            echo "version, and the whole pipeline rerun on the same data. **Review before"
+            echo "merging:** check that the scores barely moved. Merging releases the model."
+            echo
+            echo "## Results that moved"
+            echo
+            if [ -s metrics.md ]; then cat metrics.md; else echo "None: the results are identical."; fi
+            echo
+            echo "<details><summary>${COUNT} libraries updated</summary>"
+            echo
+            echo '```'
+            cat updated.txt
+            echo '```'
+            echo "</details>"
+            echo
+            echo "Opened by the upkeep workflow, run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
+            echo
+            echo "Release note: Python libraries updated (${COUNT}); estimates may move very slightly."
+          } > ../../pr-body.md
+          gh pr create --base main --head "$branch" --label upkeep \
+            --title "hdb-resale: quarterly upkeep, libraries updated" --body-file ../../pr-body.md \
+            --reviewer "$GITHUB_REPOSITORY_OWNER"

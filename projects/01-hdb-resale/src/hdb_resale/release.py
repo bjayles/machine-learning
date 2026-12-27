@@ -339,7 +339,8 @@ def _method_changes(previous: str) -> list[Change]:
     """The PRs merged since `previous` that changed the pipeline's code or settings.
 
     That is the code a stage depends on in dvc.yaml (not its data or metrics, which
-    every monthly refresh changes), params.yaml, or dvc.yaml itself.
+    every monthly refresh changes), params.yaml, dvc.yaml itself, or uv.lock (a new
+    library version can change estimates).
     """
     prefix = _git("rev-parse", "--show-prefix").strip()
     stages = yaml.safe_load(Path("dvc.yaml").read_text())["stages"].values()
@@ -349,7 +350,7 @@ def _method_changes(previous: str) -> list[Change]:
         for dep in stage.get("deps", [])
         if dep.startswith("src/")
     }
-    method |= {f"{prefix}params.yaml", f"{prefix}dvc.yaml"}
+    method |= {f"{prefix}params.yaml", f"{prefix}dvc.yaml", f"{prefix}uv.lock"}
     changes = []
     merges = _git(
         "log", "--merges", "--first-parent", "--format=%H %s", f"{previous}..HEAD"
