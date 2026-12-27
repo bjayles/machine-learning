@@ -1701,6 +1701,7 @@ monitoring = [
 ]
 tracking = [
     { name = "boto3" },
+    { name = "importlib-metadata" },
     { name = "mlflow" },
     { name = "sagemaker-mlflow" },
 ]
@@ -1725,6 +1726,7 @@ requires-dist = [
     { name = "boto3", marker = "extra == 'tracking'", specifier = ">=1.43.106" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.168.0" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "importlib-metadata", marker = "extra == 'tracking'", specifier = ">=8" },
     { name = "matplotlib", marker = "extra == 'monitoring'", specifier = ">=3.11.2" },
     { name = "mlflow", marker = "extra == 'tracking'", specifier = ">=3.18.1" },
     { name = "pandas", specifier = ">=3.0.6" },
