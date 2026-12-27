@@ -10,7 +10,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.dates import MonthLocator, num2date
-from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter, MultipleLocator, PercentFormatter
 
 from hdb_resale.monitoring import COVERAGE, MAX_LOG_MAE
@@ -75,15 +74,13 @@ def draw(
     ax.set_ylabel("Average gap")
     _save(fig, ax, error_path, top)
 
-    fig, (ax, misses), top = _figure(
+    fig, ax, top = _figure(
         "How often does the real price fall in the price range?",
         "Each estimate comes with a range meant to hold 8 in 10 real prices. It is set"
-        " from the errors of the 3 months before,\nso it adjusts by itself: the top line"
+        " from the errors of the 3 months before,\nso it adjusts by itself: the line"
         " should stay near 80% (grey band: normal). It drops when errors grow faster\n"
         "than the range can follow (a sudden market move), or when the model isn't"
-        " refreshed. Bottom: the prices that miss,\nbelow or above the range, about 10%"
-        " each when balanced; more above means prices rose faster than the model.",
-        rows=2,
+        " refreshed.",
     )
     ax.axhspan(*COVERAGE, color=BAND, lw=0)
     ax.axhline(0.8, color=MUTED, lw=1, ls=":")
@@ -92,55 +89,39 @@ def draw(
     ax.set_ylim(0.7, 0.9)
     ax.yaxis.set_major_locator(MultipleLocator(0.05))
     ax.set_ylabel("Inside the range")
-
-    misses.axhline(0.1, color=MUTED, lw=1, ls=":")
-    styles = [("above_range", "-", "Above the range"), ("below_range", "--", "Below")]
-    for column, style, _ in styles:
-        _lines(misses, past, live, column, style=style, legend=False)
-    misses.legend(
-        [Line2D([], [], color=MUTED, lw=1.5, ls=style) for _, style, _ in styles],
-        [name for _, _, name in styles], loc="lower left", fontsize=9, ncols=2,
-    )  # fmt: skip
-    misses.set_ylim(0, 0.2)
-    misses.yaxis.set_major_locator(MultipleLocator(0.05))
-    misses.set_ylabel("Below / above")
-    _save(fig, misses, coverage_path, top)
+    _save(fig, ax, coverage_path, top)
 
 
-def _figure(title: str, subtitle: str, rows: int = 1):
-    """A figure with a title, an explanation, and `rows` charts sharing the months.
+def _figure(title: str, subtitle: str):
+    """A figure with a title, an explanation, and one chart of months.
 
-    Returns the figure, its charts, and where the charts' area must stop at the top.
+    Returns the figure, its chart, and where the chart's area must stop at the top.
     """
     subtitle += (
         "\nGrey is redone each month on the latest data; blue points are recorded once"
         " and never change."
     )
     lines = subtitle.count("\n") + 1
-    # Heights in inches: the charts, then the title and one line per explanation line
-    height = (3.6 if rows == 1 else 5.6) + 0.55 + 0.2 * lines
-    fig, axes = plt.subplots(
-        rows, 1, figsize=(9, height), sharex=True,
-        gridspec_kw={"height_ratios": [3, 2][:rows]},
-    )  # fmt: skip
+    # Heights in inches: the chart, then the title and one line per explanation line
+    height = 3.6 + 0.55 + 0.2 * lines
+    fig, ax = plt.subplots(figsize=(9, height))
     fig.suptitle(title, x=0.06, y=1 - 0.15 / height, ha="left", va="top",
                  fontweight="bold", fontsize=12)  # fmt: skip
     fig.text(0.06, 1 - 0.48 / height, subtitle, color=MUTED, fontsize=9,
              linespacing=1.5, va="top")  # fmt: skip
     top = 1 - (0.7 + 0.2 * lines) / height
-    return fig, axes, top
+    return fig, ax, top
 
 
-def _lines(ax, past, live, column: str, style: str = "-", legend: bool = True) -> None:
+def _lines(ax, past: pd.DataFrame, live: pd.DataFrame, column: str) -> None:
     for frame, color, size, label in [
         (past, BACKTEST, 4, BACKTEST_LABEL),
         (live, LIVE, 6, LIVE_LABEL),
     ]:
-        ax.plot(frame.index, frame[column], color=color, lw=2, ls=style, marker="o",
-                ms=size, label=label)  # fmt: skip
+        ax.plot(frame.index, frame[column], color=color, lw=2, marker="o", ms=size,
+                label=label)  # fmt: skip
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-    if legend:
-        ax.legend(loc="lower left", fontsize=9)
+    ax.legend(loc="lower left", fontsize=9)
 
 
 def _note(ax, y: float, text: str) -> None:
@@ -166,7 +147,7 @@ def _save(fig, ax, path: Path, top: float) -> None:
     ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: _month_label(x, first)))
     ax.tick_params(axis="x", labelsize=8.5)
     fig.subplots_adjust(left=0.08, right=0.97, bottom=0.55 / fig.get_figheight(), top=top,
-                        hspace=0.1)  # fmt: skip
+                        )  # fmt: skip
     fig.savefig(path)
     plt.close(fig)
 
