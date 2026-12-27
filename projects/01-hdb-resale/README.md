@@ -147,6 +147,7 @@ one building block, when a problem calls for it.
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
 | 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, monitoring record and figures (matplotlib), SageMaker AI serverless MLflow, AWS service quotas |
+| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center, results made in CI only |
 
 ### How the pieces fit together
 
@@ -448,7 +449,10 @@ Publishing a [release](https://github.com/bjayles/machine-learning/releases)
 deploys it to AWS Lambda: CI builds the image from the release's files, then checks
 that it answers. Releases publish themselves: when a merge to main changes the
 model, the table of places or the price range, a workflow names the release,
-attaches its files and publishes it. Terraform describes the AWS resources, and no AWS key is stored
+attaches its files and publishes it. Its notes start with what changed since
+the previous release, in short and then in detail: the data, the method (the
+plain-words `Release note:` line of each PR that changed the code or settings)
+and the results, before and after. Terraform describes the AWS resources, and no AWS key is stored
 anywhere. Access is restricted, and the demo can be shown live on request
 ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md),
 [setup and commands](infra/README.md)).

@@ -26,6 +26,7 @@ have scored on the latest 12 months.
 | `below_range`, `above_range` | The share of prices below or above their range: misses mostly above means prices rose faster than the model |
 | `market_move` | The median price per m², compared with the month before (0.01 = +1%) |
 | `model_data_to` | The last month the live model learned from |
+| `release` | The release that was live, if one was made from that model |
 | `data_accessed` | When the data was downloaded |
 | `past_rows_added`, `past_rows_removed` | Sales HDB added to or removed from months already downloaded (a corrected sale counts as one of each) |
 

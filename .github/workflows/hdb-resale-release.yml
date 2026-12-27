@@ -19,6 +19,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  pull-requests: read  # the merged PRs' release notes
 
 # One release at a time, so two can't take the same number
 concurrency: hdb-resale-release
@@ -55,6 +56,7 @@ jobs:
         id: plan
         env:
           BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           base=${BEFORE:-$(git tag --list 'hdb-resale_*' --sort=-v:refname | head -1)}
           tag=$(uv run hdb-resale release --base "$base" --notes release-notes.md)

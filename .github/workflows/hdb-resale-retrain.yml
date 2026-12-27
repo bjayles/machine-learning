@@ -46,6 +46,7 @@ jobs:
       # the push below passes it explicitly
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          fetch-tags: true  # monitoring names the release that was live
           persist-credentials: false
 
       # A refresh still waiting for a human: don't pile another one on top
