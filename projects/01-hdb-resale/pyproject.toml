@@ -20,6 +20,9 @@ dependencies = [
 # The `log` stage only: `pip install hdb-resale[tracking]` to run the whole pipeline
 tracking = [
     "boto3>=1.43.106",
+    # sagemaker-mlflow imports it without declaring it: MLflow 3.19 stopped installing
+    # it, and MLflow then no longer understood the App's address (arn:...)
+    "importlib-metadata>=8",
     "mlflow>=3.18.1",
     "sagemaker-mlflow>=0.7.0",
 ]
