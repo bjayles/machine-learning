@@ -14,6 +14,7 @@ import pytest
 from hdb_resale import monitoring
 from hdb_resale.monitoring import (
     backtest_sales,
+    live_release,
     live_sales,
     market_move,
     revisions,
@@ -239,8 +240,8 @@ def test_run_records_the_live_months_and_draws_the_figures(tmp_path, monkeypatch
     monkeypatch.setattr(
         monitoring,
         "_git",
-        lambda *args: (
-            "" if args[0] == "rev-parse" else json.dumps({"low": 0.9, "high": 1.1})
+        lambda *args: {"rev-parse": "", "tag": "hdb-resale_17.02.0\n"}.get(
+            args[0], json.dumps({"low": 0.9, "high": 1.1})
         ),
     )
 
@@ -249,6 +250,7 @@ def test_run_records_the_live_months_and_draws_the_figures(tmp_path, monkeypatch
     record = pd.read_csv("monitoring/record.csv", dtype={"month": str})
     assert list(record["month"]) == ["2017-03", "2017-04"]
     assert set(record["model_data_to"]) == {"2017-02"}
+    assert set(record["release"]) == {"hdb-resale_17.02.0"}
     assert set(record["data_accessed"]) == {"2017-05-20"}
     by_group = pd.read_csv("monitoring/segments.csv", dtype={"month": str})
     assert set(by_group["group"]) == {"location_level", "flat_type", "town"}
@@ -261,3 +263,10 @@ def test_run_records_the_live_months_and_draws_the_figures(tmp_path, monkeypatch
     files["data/raw/resale.csv"].seek(0)
     monitoring.run("base")
     assert len(pd.read_csv("monitoring/record.csv")) == 2
+
+
+def test_live_release_is_the_latest_one_made_from_that_month():
+    tags = ["hdb-resale_26.09.0", "hdb-resale_26.09.2", "hdb-resale_26.11.0"]
+
+    assert live_release(tags, "2026-09") == "hdb-resale_26.09.2"
+    assert live_release(tags, "2026-10") == ""

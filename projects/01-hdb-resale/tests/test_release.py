@@ -122,6 +122,12 @@ def project(tmp_path, monkeypatch):
         "tag": "hdb-resale_26.09.2\nhdb-resale_26.09.10\nhdb-resale_26.09.0\n",
     }
     monkeypatch.setattr(release, "_git", lambda command, *args: history[command])
+    # Tested on its own below
+    monkeypatch.setattr(
+        release,
+        "_changes_since",
+        lambda previous, *_: f"## What changed since {previous}\n",
+    )
     return tmp_path, history
 
 
@@ -132,7 +138,10 @@ def test_run_names_the_release_when_the_model_changed(project, capsys):
 
     assert capsys.readouterr().out == "hdb-resale_26.10.0\n"
     # The previous release is the highest version, not the last in text order
-    assert "Changes since 26.09.10" in (folder / "notes.md").read_text()
+    text = (folder / "notes.md").read_text()
+    assert "Changes since 26.09.10" in text
+    # What changed comes before what the release is
+    assert text.index("What changed since") < text.index("## This release")
 
 
 def test_run_makes_no_release_when_nothing_that_ships_changed(project, capsys):
@@ -143,3 +152,124 @@ def test_run_makes_no_release_when_nothing_that_ships_changed(project, capsys):
 
     assert capsys.readouterr().out == ""
     assert not (folder / "notes.md").exists()
+
+
+BEFORE = {
+    "summary": {"mdape": 0.032, "p90_ape": 0.09, "log_mae": 0.042, "bias": -0.001},
+    "price_range": {"low": 0.93, "high": 1.07, "test_coverage": 0.79},
+    "latest_month": "2026-09",
+}
+
+
+def after(**summary) -> dict:
+    return {
+        "summary": {**BEFORE["summary"], **summary},
+        "price_range": {"low": 0.92, "high": 1.08, "test_coverage": 0.78},
+        "latest_month": "2026-11",
+    }
+
+
+def test_what_changed_says_it_in_plain_words_then_details():
+    text = release.what_changed(
+        "hdb-resale_26.09.2",
+        BEFORE,
+        after(log_mae=0.046),
+        revised=(0, 11),
+        method=[release.Change(54, "Estimates now record their location level.")],
+    )
+
+    assert text.startswith("## What changed since 26.09.2")
+    assert (
+        "**In short:** The model learned from 2 more months of sales, up to November"
+        " 2026. The way the model is built changed (see Method). Accuracy is slightly"
+        " worse: an average gap of 4.6%, from 4.2%."
+    ) in text
+    assert (
+        "**Data:** Sales up to November 2026, from September 2026. HDB corrected months"
+        " already downloaded: none added, 11 sales removed." in text
+    )
+    assert "- Estimates now record their location level. (#54)" in text
+    assert "| Average gap between estimate and price | 4.2% | 4.6% |" in text
+    assert "| Width of the price range | 14.0% | 16.0% |" in text
+
+
+def test_what_changed_when_little_changed():
+    text = release.what_changed(
+        "hdb-resale_26.09.2",
+        BEFORE,
+        {**after(log_mae=0.0425), "latest_month": "2026-09"},
+        revised=(0, 0),
+        method=[],
+    )
+
+    assert "learned from the same months of sales" in text
+    assert "didn't change" in text
+    assert "Accuracy is about the same: an average gap of 4.2%." in text
+    assert "HDB made no corrections" in text
+    assert "**Method:** no change." in text
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (
+            "Summary\n\nRelease note: Wider ranges at street level.\n",
+            "Wider ranges at street level.",
+        ),
+        ("No line here", "The PR title"),
+        (None, "The PR title"),
+    ],
+)
+def test_release_note_is_the_authors_line_or_the_title(body, expected):
+    assert release.release_note(body, "The PR title") == expected
+
+
+def test_revisions_count_each_refresh_once_since_the_previous_release(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "monitoring").mkdir()
+    pd.DataFrame(
+        {
+            "month": ["2026-09", "2026-10", "2026-11"],
+            "data_accessed": ["2026-10-15", "2026-12-26", "2026-12-26"],
+            "past_rows_added": [5, 0, 0],
+            "past_rows_removed": [5, 11, 11],
+        }
+    ).to_csv(tmp_path / "monitoring/record.csv", index=False)
+    # The previous release already had September
+    monkeypatch.setattr(release, "_git", lambda *args: "month\n2026-09\n")
+
+    assert release._revisions_since("hdb-resale_26.09.2") == (0, 11)
+
+
+def test_method_changes_are_the_prs_that_touched_the_pipeline(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "dvc.yaml").write_text(
+        "stages:\n  train:\n    deps:\n      - src/hdb_resale/models.py\n"
+        "      - metrics/summary.json\n"
+    )
+    git = {
+        "rev-parse": "projects/01-hdb-resale/\n",
+        "log": "c2 Merge pull request #60 from x/monthly-refresh\nc1 Merge pull request #59 from x/model\n",
+    }
+    files = {
+        "c1": "projects/01-hdb-resale/src/hdb_resale/models.py\n",
+        "c2": "projects/01-hdb-resale/metrics/summary.json\n",
+    }
+    monkeypatch.setattr(
+        release,
+        "_git",
+        lambda command, *args: files[args[-1]] if command == "diff" else git[command],
+    )
+    monkeypatch.setattr(
+        release,
+        "_gh",
+        lambda *args: json.dumps(
+            {"title": "Model PR", "body": "Release note: Better at street level."}
+        ),
+    )
+
+    assert release._method_changes("hdb-resale_26.09.2") == [
+        release.Change(59, "Better at street level.")
+    ]
