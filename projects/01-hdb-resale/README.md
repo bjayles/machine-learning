@@ -149,7 +149,7 @@ one building block, when a problem calls for it.
 | 4 | Packaging + tests | The code must install anywhere, and its behaviour be checked automatically | uv package and CLI, smoke test, coverage floor |
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
-| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), SageMaker AI serverless MLflow, AWS service quotas |
+| 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), a price range per location level, yearly review, SageMaker AI serverless MLflow, AWS service quotas |
 | 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center, results made in CI only |
 
 ### How the pieces fit together
@@ -207,7 +207,7 @@ the map grows with the roadmap. The pipeline's inside is in
 | Inputs the API asks for, and what it logs | 6: decided ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)) |
 | Where the demo runs, and who can access it | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)) |
 | Final legal check: the name, the data licence, the notices | 6: done ([below](#name-and-legal-notes)) |
-| Keeping the monthly schedule running long term | 7 |
+| Keeping the monthly schedule running long term | 7: decided, keeps running, reviewed each December ([below](#running-the-pipeline)) |
 
 ## Decisions
 
@@ -319,6 +319,13 @@ Python library, reruns the whole pipeline on the same data, and opens a PR that
 lists what moved. It never merges itself. Kept apart from the monthly refresh, so a
 change in the figures can be traced to the data or to the libraries. Security
 fixes don't wait: Dependabot opens them at once.
+
+**How long it runs:** the scheduled jobs keep running, with a review each
+December (next: December 2027): what they cost, how often they needed a human,
+and whether the demo is still worth keeping live. They stop sooner if they need a
+human more than about once a quarter or cost more than about US$5 a month.
+Stopping takes `gh workflow disable` for each scheduled workflow; the demo stays
+on its last release and the monitoring record keeps its history.
 
 **Protections**, repo-wide: a secret scan on every PR and of the whole history,
 CodeQL code scanning, Dependabot alerts and grouped update PRs
