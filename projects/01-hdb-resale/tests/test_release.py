@@ -70,6 +70,7 @@ def test_notes_describe_the_model_and_carry_the_attribution():
             "share": 0.8,
             "test_coverage": 0.791268,
             "latest_month": "2026-10",
+            "street_or_town": {"low": 0.9, "high": 1.1, "test_coverage": 0.78},
         },
         {"accessed_at": "2026-11-15T02:03:04+00:00"},
         windows,
@@ -80,6 +81,7 @@ def test_notes_describe_the_model_and_carry_the_attribution():
     assert "| Data as of | 15 November 2026 |" in text
     assert "within 3.1% of the resale price, 9 in 10 within 8.7%" in text
     assert "6.8% below the estimate to 6.6% above" in text
+    assert "without a recent sale | 10.0% below the estimate to 10.0% above" in text
     assert "over the 2 months from November 2025 to October 2026" in text
     assert "compare/hdb-resale_26.09.2...hdb-resale_26.10.0" in text
     # The licence's attribution, with this snapshot's access date

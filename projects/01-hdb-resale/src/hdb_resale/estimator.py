@@ -17,6 +17,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from hdb_resale.models import HedonicRegression
+from hdb_resale.price_range import shipped_range
 from hdb_resale.schemas import FLAT_MODEL_GROUPS
 from hdb_resale.stages.common import MODEL, PLACES, PRICE_RANGE, SNAPSHOT_INFO
 
@@ -115,7 +116,7 @@ class Estimate(BaseModel):
     )
     location_level: Literal["block", "street", "town"] = Field(
         description="The finest location with recent sales: the coarser, the less"
-        " precise the estimate."
+        " precise the estimate. Street and town estimates get a wider range."
     )
     model: ModelInfo
 
@@ -231,13 +232,16 @@ class Estimator:
             )
 
         value = float(self._model.predict(row).iloc[0])
-        low = _rounded(value * self._range["low"])
-        high = _rounded(value * self._range["high"])
+        level = self._model.location_level(row).iloc[0]
+        # Estimates from a street or a town are less precise: they have their own range
+        ends = shipped_range(self._range, level)
+        low = _rounded(value * ends.low)
+        high = _rounded(value * ends.high)
         return Estimate(
             estimate=_rounded(value),
             price_range=RangeInDollars(low=low, high=high, share=self._range["share"]),
             verdict=_verdict(flat.asking_price, low, high),
-            location_level=self._model.location_level(row).iloc[0],
+            location_level=level,
             model=self._info,
         )
 

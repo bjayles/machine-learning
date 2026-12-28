@@ -25,7 +25,7 @@ The test results of several windows had been seen before this choice, and 3 mont
 ## Considered Options
 
 - **The regression's own formula for prediction intervals.** It assumes errors with a bell-shaped, constant spread; reading the range off past errors assumes only that the next month resembles the latest ones.
-- **A wider range for flats on a block or street with no recent sale.** Their estimates are less precise, so one range for all flats is probably too narrow for them. Deferred: only 2% of flats are on a block with no recent sale.
+- **A wider range for flats on a block or street with no recent sale.** Their estimates are less precise, so one range for all flats is probably too narrow for them. Deferred: only 2% of flats are on a block with no recent sale. Adopted at step 7, once monitoring confirmed it (ADR-0014).
 
 ## Consequences
 

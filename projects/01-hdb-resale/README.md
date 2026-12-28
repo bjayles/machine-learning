@@ -72,9 +72,12 @@ reference baseline's and at most 0.05, 9 in 10 estimates fall within 10%,
 and its bias stays within ±1% ([ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md)).
 Each estimate comes with a **price range** meant to contain 8 in 10 resale
 prices of similar flats, refreshed monthly from the model's latest errors:
-currently 6.8% below the estimate to 6.6% above. Its **coverage**, the share of
-resale prices that really landed inside, is 79.1% on the test period
-([ADR-0009](docs/adr/0009-80-percent-price-range.md)).
+currently 6.8% below the estimate to 7.3% above. Its **coverage**, the share of
+resale prices that really landed inside, is 79.0% on the test period
+([ADR-0009](docs/adr/0009-80-percent-price-range.md)). Estimates that rest on
+the street or the town, less precise, get their own range, from their own
+errors: currently 7.2% below to 10.3% above, with a coverage of 78.7%
+([ADR-0014](docs/adr/0014-street-and-town-estimates-get-their-own-range.md)).
 
 ### Validation
 
@@ -200,7 +203,7 @@ the map grows with the roadmap. The pipeline's inside is in
 | MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), 7: moved to AWS ([ADR-0012](docs/adr/0012-mlflow-on-a-sagemaker-serverless-app.md)) |
 | Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), revisit at 6–7 |
 | Releases: how one name pins the code, the data and the model | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)), automated at 7 |
-| Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), revisit at 7 |
+| Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), 7: its own range for street and town estimates ([ADR-0014](docs/adr/0014-street-and-town-estimates-get-their-own-range.md)) |
 | Inputs the API asks for, and what it logs | 6: decided ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)) |
 | Where the demo runs, and who can access it | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)) |
 | Final legal check: the name, the data licence, the notices | 6: done ([below](#name-and-legal-notes)) |
@@ -221,6 +224,7 @@ the map grows with the roadmap. The pipeline's inside is in
 - [ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md): the demo runs on AWS Lambda, locked, and each release deploys itself
 - [ADR-0012](docs/adr/0012-mlflow-on-a-sagemaker-serverless-app.md): MLflow runs are logged to a serverless MLflow App on AWS
 - [ADR-0013](docs/adr/0013-monthly-refresh-merges-itself-when-the-month-is-normal.md): a monthly refresh merges itself when the month looks normal
+- [ADR-0014](docs/adr/0014-street-and-town-estimates-get-their-own-range.md): street and town estimates get their own price range
 
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
@@ -355,7 +359,7 @@ with the settings chosen on the validation scores.
 | `backtest-baseline` | Backtests the reference baseline, the median price of the last 6 months' sales of the same town and flat type, on the validation and test periods. |
 | `backtest-model` | Backtests the model on the same windows: a hedonic regression, which explains the log price by the flat's characteristics (location down to the block, floor area, flat type and model, storey, remaining lease) plus a price level per month. |
 | `evaluate` | Scores both per backtest window and period ([metrics](#evaluation): log-space MAE, median and 90th-percentile % error, bias), and checks on the test period that the model is ["good enough"](#evaluation): log-space MAE at most half the baseline's and at most 0.05, 9 in 10 estimates within 10%, bias within ±1%. |
-| `price-range` | Builds the [price range](#evaluation) to ship from the model's errors of the latest 3 months, and measures its coverage on the test period ([ADR-0009](docs/adr/0009-80-percent-price-range.md)). |
+| `price-range` | Builds the [price ranges](#evaluation) to ship from the model's errors of the latest 3 months, one for block estimates and one for street and town estimates, and measures their coverage on the test period ([ADR-0009](docs/adr/0009-80-percent-price-range.md), [ADR-0014](docs/adr/0014-street-and-town-estimates-get-their-own-range.md)). |
 | `places` | Lists every street and block with a past sale, with its town and lease start year, for the API to look up ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)). |
 | `train` | Fits the model to ship once, on the latest complete months. |
 | `log` | Logs the run to MLflow: settings, scores (per period and per backtest window), the price range, the model and the metrics files, and where the run came from (git commit, snapshot hash, and any uncommitted changes as a patch, so every run can be rebuilt). |

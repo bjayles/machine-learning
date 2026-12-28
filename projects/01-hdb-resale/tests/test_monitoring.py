@@ -110,19 +110,21 @@ def test_backtest_sales_use_the_range_known_before_each_month():
     months = [pd.Period(m, freq="M") for m in ["2026-08", "2026-09", "2026-10"]]
     predictions = pd.DataFrame(
         {
-            "month": months,
-            "resale_price": [110.0, 90.0, 100.0],
-            "estimate": [100.0, 100.0, 100.0],
-            "period": ["validation", "test", "test"],
+            "month": months * 2,
+            "resale_price": [110.0, 90.0, 100.0, 120.0, 80.0, 100.0],
+            "estimate": [100.0] * 6,
+            "location_level": ["block"] * 3 + ["street"] * 3,
+            "period": ["validation", "test", "test"] * 2,
         }
     )
 
     test = backtest_sales(predictions, share=0.8, months=1)
 
-    # September's range comes from August alone (ratio 1.1), October's from September
-    assert list(test["month"]) == months[1:]
-    assert list(test["low"]) == pytest.approx([1.1, 0.9])
-    assert list(test["high"]) == pytest.approx([1.1, 0.9])
+    # September's range comes from August alone, October's from September, each
+    # from the errors of its own kind: block 1.1 then 0.9, street 1.2 then 0.8
+    assert list(test["month"]) == months[1:] * 2
+    assert list(test["low"]) == pytest.approx([1.1, 0.9, 1.2, 0.8])
+    assert list(test["high"]) == pytest.approx([1.1, 0.9, 1.2, 0.8])
 
 
 class FixedModel:
@@ -141,13 +143,16 @@ class FixedModel:
 def test_live_sales_are_the_complete_months_the_model_never_saw():
     cleaned = make_clean(["2017-01", "2017-02", "2017-03", "2017-04", "2017-05"])
 
-    live = live_sales(FixedModel(), 0.9, 1.1, cleaned)
+    shipped = {"low": 0.9, "high": 1.1, "street_or_town": {"low": 0.8, "high": 1.2}}
+
+    live = live_sales(FixedModel(), shipped, cleaned)
 
     # After its training data (2017-02), before the month still filling up (2017-05)
     assert sorted(live["month"].astype(str).unique()) == ["2017-03", "2017-04"]
     assert (live["estimate"] == 100.0).all()
     assert (live["location_level"] == "street").all()
-    assert (live["low"] == 0.9).all() and (live["high"] == 1.1).all()
+    # Estimated from the street: the street-or-town range
+    assert (live["low"] == 0.8).all() and (live["high"] == 1.2).all()
 
 
 def test_revisions_count_rows_added_and_removed_in_past_months_only():
