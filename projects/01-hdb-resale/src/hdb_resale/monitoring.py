@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 from hdb_resale.evaluate import score
-from hdb_resale.price_range import price_range
+from hdb_resale.price_range import inside, shipped_range, with_ranges
 from hdb_resale.stages.common import (
     CLEANED,
     MODEL,
@@ -63,7 +63,7 @@ def scores(sales: pd.DataFrame) -> pd.DataFrame:
     where = pd.DataFrame(
         {
             "month": sales["month"],
-            "coverage": ratio.between(sales["low"], sales["high"]),
+            "coverage": inside(sales),
             "below_range": ratio < sales["low"],
             "above_range": ratio > sales["high"],
         }
@@ -106,27 +106,22 @@ def market_move(cleaned: pd.DataFrame) -> pd.Series:
 def backtest_sales(
     predictions: pd.DataFrame, share: float, months: int
 ) -> pd.DataFrame:
-    """The backtest's test months, each with the range known just before it.
+    """The backtest's test months, each sale with the range known just before it.
 
     Args:
         predictions: `backtest_periods()` output, with `location_level`.
         share: As in params.yaml's `price_range`.
         months: As in params.yaml's `price_range`.
     """
-    test = predictions[predictions["period"] == "test"].copy()
-    for month in test["month"].unique():
-        low, high = price_range(predictions, share, months, before=month)
-        test.loc[test["month"] == month, ["low", "high"]] = low, high
-    return test
+    return with_ranges(predictions, share, months)
 
 
-def live_sales(model, low: float, high: float, cleaned: pd.DataFrame) -> pd.DataFrame:
+def live_sales(model, shipped: dict, cleaned: pd.DataFrame) -> pd.DataFrame:
     """The complete months after the model's training data, with its estimates.
 
     Args:
         model: The deployed model (`predict()`, `location_level()`, `latest_month_`).
-        low: The lower end of the price range shipped with it, as a multiple.
-        high: Its upper end.
+        shipped: The price ranges shipped with it, as in metrics/price_range.json.
         cleaned: The new snapshot, cleaned (as in data/interim/resale.parquet). Its
             latest month is still filling up and is left out.
     """
@@ -134,12 +129,15 @@ def live_sales(model, low: float, high: float, cleaned: pd.DataFrame) -> pd.Data
     new = [month for month in complete if month > model.latest_month_]
     sales = cleaned[cleaned["month"].isin(new)]
     without_prices = sales.drop(columns="resale_price")
-    return sales.assign(
-        estimate=list(model.predict(without_prices)),
-        location_level=list(model.location_level(without_prices)),
-        low=low,
-        high=high,
+    levels = list(model.location_level(without_prices))
+    ends = pd.DataFrame(
+        [shipped_range(shipped, level) for level in levels],
+        columns=["low", "high"],
+        index=sales.index,
     )
+    return sales.assign(
+        estimate=list(model.predict(without_prices)), location_level=levels
+    ).join(ends)
 
 
 def revisions(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
@@ -223,7 +221,7 @@ def run(base: str, params_path: Path = Path("params.yaml")) -> None:
         model = pickle.load(f)
     shipped = json.loads(_git("show", f"{base}:./{PRICE_RANGE}"))
     cleaned = pd.read_parquet(CLEANED)
-    sales = live_sales(model, shipped["low"], shipped["high"], cleaned)
+    sales = live_sales(model, shipped, cleaned)
     live = scores(sales).join(market_move(cleaned))
     live = live.reset_index().assign(
         model_data_to=str(model.latest_month_),

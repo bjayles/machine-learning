@@ -37,7 +37,13 @@ def logged(tmp_path):
         params={"model": {"location": "block", "train_months": 24}},
         summary=summary,
         windows=windows,
-        price_range={"low": 0.94, "high": 1.06, "test_coverage": 0.79, "months": 3},
+        price_range={
+            "low": 0.94,
+            "high": 1.06,
+            "test_coverage": 0.79,
+            "months": 3,
+            "street_or_town": {"low": 0.9, "high": 1.1, "test_coverage": 0.78},
+        },
         artifacts=[model],
         tags={"git.commit": "abc123"},
         patch="a patch",
@@ -62,6 +68,7 @@ def test_log_run_records_params_summary_metrics_and_tags(logged):
     # The price range shipped, and the coverage it had on the test period
     assert run.data.metrics["price_range.low"] == 0.94
     assert run.data.metrics["price_range.test_coverage"] == 0.79
+    assert run.data.metrics["price_range.street_or_town.high"] == 1.1
     assert run.data.tags["git.commit"] == "abc123"
 
 

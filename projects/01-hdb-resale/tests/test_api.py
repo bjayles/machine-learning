@@ -24,6 +24,7 @@ PRICE_RANGE = {
     "low": 0.9,
     "high": 1.1,
     "test_coverage": 0.79,
+    "street_or_town": {"low": 0.8, "high": 1.2, "test_coverage": 0.78},
 }
 
 # A flat on a known block, with nothing the API can look up
@@ -129,6 +130,9 @@ def test_a_new_block_needs_its_lease_and_falls_back_to_the_street(client):
 
     result = ask(client, block="99", lease_start_year=1995).json()
     assert (result["location_level"], result["estimate"]) == ("street", 500_000)
+    # Less precise than a block's: the wider street-or-town range
+    ends = result["price_range"]
+    assert (ends["low"], ends["high"]) == (400_000, 600_000)
 
 
 def test_a_new_street_needs_its_town_and_falls_back_to_it(client):

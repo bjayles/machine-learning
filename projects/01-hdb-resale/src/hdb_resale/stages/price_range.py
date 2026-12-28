@@ -1,4 +1,4 @@
-"""Stage `price-range`: the range to ship with the model, and its coverage."""
+"""Stage `price-range`: the ranges to ship with the model, and their coverage."""
 
 import json
 from pathlib import Path
@@ -16,8 +16,11 @@ def run(params_path: Path) -> None:
     )
     PRICE_RANGE.parent.mkdir(exist_ok=True)
     PRICE_RANGE.write_text(json.dumps(summary, indent=2) + "\n")
+    coarse = summary["street_or_town"]
     print(
         f"{summary['share']:.0%} price range: {summary['low'] - 1:+.1%} to"
-        f" {summary['high'] - 1:+.1%} of the estimate"
-        f" (test coverage {summary['test_coverage']:.1%})"
+        f" {summary['high'] - 1:+.1%} of the estimate, {coarse['low'] - 1:+.1%} to"
+        f" {coarse['high'] - 1:+.1%} from a street or town"
+        f" (test coverage {summary['test_coverage']:.1%}, street or town"
+        f" {coarse['test_coverage']:.1%})"
     )

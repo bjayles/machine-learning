@@ -3,23 +3,40 @@
 import pandas as pd
 import pytest
 
-from hdb_resale.price_range import coverage, price_range, summarise
+from hdb_resale.price_range import (
+    PriceRange,
+    coverage,
+    price_range,
+    shipped_range,
+    summarise,
+)
 
 
 def month(value: str) -> pd.Period:
     return pd.Period(value, freq="M")
 
 
-def predictions(ratios: dict[str, list[float]], test_from: str) -> pd.DataFrame:
-    """Sales estimated at S$500k, sold at each ratio of it, by month."""
+def predictions(
+    ratios: dict[str, list[float]],
+    test_from: str,
+    street: dict[str, list[float]] | None = None,
+) -> pd.DataFrame:
+    """Sales estimated at S$500k, sold at each ratio of it, by month.
+
+    Estimated from their block, except `street`'s; without it, each block sale has a
+    twin estimated from its street, so both ranges are the same.
+    """
+    street = ratios if street is None else street
     rows = [
         {
             "month": month(m),
             "estimate": 500_000.0,
             "resale_price": 500_000.0 * ratio,
+            "location_level": level,
             "period": "test" if month(m) >= month(test_from) else "validation",
         }
-        for m, values in ratios.items()
+        for level, by_month in [("block", ratios), ("street", street)]
+        for m, values in by_month.items()
         for ratio in values
     ]
     return pd.DataFrame(rows)
@@ -84,3 +101,52 @@ def test_summarise_ships_the_range_from_the_latest_months():
     assert summary["test_coverage_by_month"] == {
         "2024-02": pytest.approx(5 / 11, abs=1e-6)
     }
+
+
+def test_street_or_town_estimates_get_a_range_from_their_own_errors():
+    # Block estimates miss by up to 8%, street estimates by up to 16%
+    sales = predictions(
+        {"2024-01": NARROW, "2024-02": NARROW},
+        test_from="2024-02",
+        street={"2024-01": WIDE, "2024-02": WIDE},
+    )
+
+    summary = summarise(sales, share=0.8, months=1)
+
+    assert (summary["low"], summary["high"]) == pytest.approx((0.92, 1.08))
+    coarse = summary["street_or_town"]
+    assert (coarse["low"], coarse["high"]) == pytest.approx((0.84, 1.16))
+    # Each kind's range, from its own January errors, holds 9 of its 11 sales
+    assert coarse["test_coverage"] == pytest.approx(9 / 11, abs=1e-6)
+    assert summary["test_coverage"] == pytest.approx(9 / 11, abs=1e-6)
+
+
+def test_a_kind_missing_a_month_takes_the_range_of_all_estimates():
+    sales = predictions(
+        {"2024-01": NARROW, "2024-02": NARROW},
+        test_from="2024-02",
+        street={"2024-02": WIDE},  # no street estimate in January
+    )
+
+    summary = summarise(sales, share=0.8, months=1)
+
+    # February's street range comes from all of January's estimates, all on blocks:
+    # ±8%, which holds 5 of February's 11 street sales (spread ±20%)
+    assert summary["street_or_town"]["test_coverage"] == pytest.approx(5 / 11, abs=1e-6)
+    # The range shipped for March has February's street errors: its own again
+    coarse = summary["street_or_town"]
+    assert (coarse["low"], coarse["high"]) == pytest.approx((0.84, 1.16))
+
+
+@pytest.mark.parametrize(
+    "level, expected",
+    [("block", (0.9, 1.1)), ("street", (0.8, 1.2)), ("town", (0.8, 1.2))],
+)
+def test_shipped_range_matches_the_estimate_location_level(level, expected):
+    shipped = {"low": 0.9, "high": 1.1, "street_or_town": {"low": 0.8, "high": 1.2}}
+
+    assert shipped_range(shipped, level) == PriceRange(*expected)
+
+
+def test_shipped_range_of_an_older_release_is_one_range_for_all():
+    assert shipped_range({"low": 0.9, "high": 1.1}, "town") == PriceRange(0.9, 1.1)

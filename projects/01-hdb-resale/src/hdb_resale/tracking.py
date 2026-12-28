@@ -76,6 +76,10 @@ def log_run(
                 f"price_range.{name}": price_range[name]
                 for name in ("low", "high", "test_coverage")
             }
+            | {
+                f"price_range.street_or_town.{name}": value
+                for name, value in price_range.get("street_or_town", {}).items()
+            }
         )
         _log_windows(windows)
         for path in artifacts:

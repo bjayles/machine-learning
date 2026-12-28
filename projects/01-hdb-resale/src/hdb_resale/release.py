@@ -91,6 +91,19 @@ class Change(NamedTuple):
     note: str
 
 
+def _coarse_row(price_range: dict) -> str:
+    """The table row for the street-or-town range, if the release has one."""
+    if "street_or_town" not in price_range:
+        return ""
+    coarse = price_range["street_or_town"]
+    return (
+        f"| Price range, block without a recent sale | {1 - coarse['low']:.1%} below"
+        f" the estimate to {coarse['high'] - 1:.1%} above: the estimate rests on the"
+        f" street or the town, less precise ({coarse['test_coverage']:.1%} on the"
+        " test period) |\n"
+    )
+
+
 def what_changed(
     previous: str,
     before: dict,
@@ -237,7 +250,7 @@ def notes(
 | Data as of | {pd.Timestamp(accessed):%-d %B %Y} |
 | Typical error | Half of the estimates within {scores["mdape"]:.1%} of the resale price, 9 in 10 within {scores["p90_ape"]:.1%} |
 | Price range | {1 - price_range["low"]:.1%} below the estimate to {price_range["high"] - 1:.1%} above, meant to contain {price_range["share"]:.0%} of resale prices ({price_range["test_coverage"]:.1%} on the test period) |
-
+{_coarse_row(price_range)}
 Scores come from a rolling backtest over the {len(test)} months from {month(test_first)} to {month(test_last)}. [How the model was built and tested]({REPO}/blob/main/projects/01-hdb-resale/README.md).
 
 ## Files
