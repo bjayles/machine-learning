@@ -5,6 +5,9 @@ size elasticity, lease bands), so a correct model must recover them exactly; exp
 estimates are worked out by hand in the comments.
 """
 
+import pickle
+
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -190,3 +193,27 @@ def test_unseen_block_falls_back_to_the_street_level_model():
 def test_unknown_location_level_fails_loudly():
     with pytest.raises(ValueError, match="location"):
         HedonicRegression(location="postcode")
+
+
+def test_the_same_sales_give_the_same_file_whatever_the_rounding():
+    # Reordering the sales changes only how the last decimals round, like another
+    # machine would. 600 sales with noise: enough for the default solver to differ
+    rng = np.random.default_rng(0)
+    sales = table(
+        *(
+            sale(
+                month=f"2024-{rng.integers(1, 13):02}",
+                street=f"STREET {rng.integers(8)}",
+                block=str(rng.integers(12)),
+                sqm=rng.integers(40, 140),
+                price=rng.integers(300_000, 900_000),
+            )
+            for _ in range(600)
+        )
+    )
+    files = {
+        pickle.dumps(HedonicRegression(location="block").fit(shuffled))
+        for shuffled in (sales, *(sales.sample(frac=1, random_state=k) for k in (1, 2)))
+    }
+
+    assert len(files) == 1
