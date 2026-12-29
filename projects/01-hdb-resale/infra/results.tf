@@ -42,8 +42,9 @@ locals {
 }
 
 resource "aws_iam_role" "results" {
-  for_each = local.results_roles
-  name     = "hdb-resale-results-${each.key}"
+  for_each             = local.results_roles
+  name                 = "hdb-resale-results-${each.key}"
+  permissions_boundary = aws_iam_policy.boundary.arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
