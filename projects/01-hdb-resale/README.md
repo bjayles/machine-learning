@@ -1,18 +1,23 @@
 # Resale Flat Check: price estimates for HDB resale flats
 
-**Status:** step 6 (FastAPI + live demo) done: a demo page and its API return
-an estimate, a price range and a verdict. Each GitHub release deploys them to AWS
-Lambda, with restricted access; they also run on your own machine
-([how](#running-the-demo-and-its-api)). Behind them, the code installs as a
-package, one command rebuilds everything from the data snapshot, every run is
+**Status:** step 7 (monitoring + monthly retraining) done: every month, a
+scheduled job retrains the model on the new sales and checks how the deployed one
+did on them; a release then publishes itself when the model changes. A demo page
+and its API return an estimate, a price range and a verdict. Each GitHub release
+deploys them to AWS Lambda, with restricted access; they also run on your own
+machine ([how](#running-the-demo-and-its-api)). Behind them, the code installs as
+a package, one command rebuilds everything from the data snapshot, every run is
 logged to MLflow, and on every PR, CI runs the tests, builds the image and blocks
-any change that makes the model worse. Next, step 7: monitoring and monthly
-retraining. The current model, a hedonic regression with
-block-level location, is within 3.1% of the resale price for half of the test
+any change that makes the model worse. Next, step 8: team readiness.
+
+**Accuracy:** when it was chosen, the model, a hedonic regression with
+block-level location, was within 3.1% of the resale price for half of the test
 sales, and within 8.7% for 9 in 10
 ([residual analysis](notebooks/04-residuals.ipynb)), against 8.6% and 25.7%
 for the reference baseline, the median of recent sales of the same town and
-flat type ([baselines](notebooks/02-baselines.ipynb)).
+flat type ([baselines](notebooks/02-baselines.ipynb)). It is retrained and
+tested again on each month's new sales: the latest scores are in
+[metrics/summary.json](metrics/summary.json).
 
 An estimator of fair resale prices for Singapore HDB flats, built as a
 production-standard ML project: versioned data, a reproducible pipeline,
@@ -114,7 +119,7 @@ flowchart TD
     resid["<b>Residual analysis</b><br/>most errors: price gaps between streets and buildings of a town"]
     geo["<b>Geocoding</b>: exact coordinates from OneMap<br/>deferred: the block already locates 98% of flats"]
     tree["<b>Tree model</b>: learns interactions (e.g. lease × town)<br/>deferred: the residuals show none left"]
-    final["<b>Current model</b>: block-level location, 24 months<br/>median error 3.1%, good enough"]
+    final["<b>Chosen model</b>: block-level location, 24 months<br/>median error 3.1%, good enough"]
 
     eda --> base
     base -.-> perm2
@@ -287,9 +292,10 @@ mode) and the tests on GitHub Actions
 **quality gate** ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)):
 the committed metrics must be fresh (`dvc.lock` matches the code), no worse
 than main's on validation (log-space MAE + 0.002), and good enough on test. A
-deliberate regression needs the `accept-regression` label and an
-`Accepted regression: <why>` line in the PR description. Commit `dvc repro`'s
-results with every change to the code or params.
+deliberate regression needs the `accept-regression` label, then an
+`Accepted regression: <why>` line in the PR description (in that order: editing
+the description restarts the check). Commit `dvc repro`'s results with every
+change to the code or params.
 
 **Monthly refresh:** on the 15th of each month, a scheduled workflow
 ([workflow](../../.github/workflows/hdb-resale-retrain.yml)) downloads a new
