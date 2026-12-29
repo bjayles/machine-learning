@@ -4,7 +4,7 @@
 
 Every PR that touches this project runs a model-quality gate in CI (`hdb-resale gate`, `src/hdb_resale/gate.py`). CI has no data and no AWS access, so it doesn't retrain: it judges the `metrics/summary.json` committed with the change, after checking it can trust it. Four checks:
 
-- **Fresh:** `dvc status` finds no change to the code, params, stages or metrics since `dvc.lock`, other than data missing from the CI machine. So the committed metrics come from the committed code, and a change can't skip `dvc repro`.
+- **Fresh:** `dvc status` finds no change to the code, params, stages or metrics since `dvc.lock`, other than data missing from the CI machine, and the results were made from the committed data snapshot. So the committed metrics come from the committed code, and a change can't skip `dvc repro`.
 - **No regression:** the validation log-space MAE (ADR-0006) is at most main's **+ 0.002**, twice its window-to-window spread, so noise alone doesn't fail a change. Validation, not test: the gate chooses, and choosing on the test period would slowly turn it into a validation set.
 - **Good enough:** the test period meets the ADR-0006 threshold. A fixed bar, not something to optimise, so checking it on test doesn't leak.
 - **One change at once:** when the data snapshot differs from main's, the windows shift and scores stop being comparable: the regression check is skipped, and the change may not also touch the model's code, params or stages. Data refreshes and model changes go in separate PRs.
