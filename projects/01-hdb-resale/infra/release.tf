@@ -2,7 +2,8 @@
 # download the model and the table of places from the DVC storage, to attach them to a
 # release. Read only: nothing in AWS can be changed with it.
 resource "aws_iam_role" "release" {
-  name = "hdb-resale-release"
+  name                 = "hdb-resale-release"
+  permissions_boundary = aws_iam_policy.boundary.arn
   # Only jobs of this repo that run in the `release` GitHub environment, which only the
   # main branch may use
   assume_role_policy = jsonencode({

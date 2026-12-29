@@ -2,7 +2,8 @@
 # fetch and store the data and the model (DVC), and log the run (MLflow). Nothing else:
 # no deployment, no Terraform state.
 resource "aws_iam_role" "retrain" {
-  name = "hdb-resale-retrain"
+  name                 = "hdb-resale-retrain"
+  permissions_boundary = aws_iam_policy.boundary.arn
   # Only jobs of this repo that run in the `monthly-retrain` GitHub environment, which
   # only the main branch may use
   assume_role_policy = jsonencode({

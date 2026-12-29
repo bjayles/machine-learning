@@ -100,7 +100,8 @@ resource "aws_lambda_function" "demo" {
 
 # The function's own permissions: writing its logs, nothing else
 resource "aws_iam_role" "function" {
-  name = "${local.name}-function"
+  name                 = "${local.name}-function"
+  permissions_boundary = aws_iam_policy.boundary.arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -136,7 +137,8 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 resource "aws_iam_role" "deploy" {
-  name = "${local.name}-deploy"
+  name                 = "${local.name}-deploy"
+  permissions_boundary = aws_iam_policy.boundary.arn
   # Only this repo's workflows, and only when they run on a release tag
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

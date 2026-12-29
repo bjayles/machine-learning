@@ -11,7 +11,8 @@ resource "aws_sagemaker_mlflow_app" "tracking" {
 
 # The role the MLflow App itself uses: reading and writing the runs' files, nothing else
 resource "aws_iam_role" "mlflow" {
-  name = "hdb-resale-mlflow"
+  name                 = "hdb-resale-mlflow"
+  permissions_boundary = aws_iam_policy.boundary.arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
