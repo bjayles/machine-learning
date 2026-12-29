@@ -116,7 +116,7 @@ jobs:
     # Same commit as this file, so main's too
     uses: ./.github/workflows/hdb-resale-publish.yml  # zizmor: ignore[self-repository]
     with:
-      pr: ${{ inputs.pr }}
+      pr: ${{ format('{0}', inputs.pr) }}  # as text: GitHub refuses it as a number here
       branch: ${{ needs.plan.outputs.branch }}
       commit: ${{ needs.plan.outputs.commit }}
     # The bot's key lives in the results-publish environment, which the called job names:

@@ -12,7 +12,7 @@ on:
     inputs:
       pr:
         required: true
-        type: number
+        type: string
       branch:
         required: true
         type: string
