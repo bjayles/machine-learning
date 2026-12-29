@@ -155,7 +155,7 @@ one building block, when a problem calls for it.
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
 | 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), a price range per location level, yearly review, SageMaker AI serverless MLflow, AWS service quotas |
-| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center, results made in CI only |
+| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege; to come: CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center |
 
 ### How the pieces fit together
 
@@ -165,7 +165,7 @@ flowchart LR
     src(["<b>data.gov.sg</b><br/>resale sales, monthly"])
     snap[("<b>Raw snapshot</b><br/>DVC on S3 · step 1")]
     code["<b>hdb_resale package</b><br/>installable · unit + smoke tests · steps 1–4"]
-    pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train · steps 2–3"]
+    pipe["<b>Pipeline</b>: dvc repro<br/>contracts, backtest, train<br/>on a laptop: drafts only · steps 2–3, 8"]
     model[("<b>Trained model</b><br/>DVC on S3 · step 3")]
     mlflow[("<b>MLflow runs</b><br/>on AWS, settings, scores, model · steps 3, 7")]
     ci["<b>CI</b> on every PR<br/>lint, tests, quality gate, image check · steps 5–6"]
@@ -176,6 +176,8 @@ flowchart LR
     aws["<b>AWS Lambda</b><br/>runs the image, access restricted · step 6"]
     tf["<b>Terraform</b><br/>describes the AWS resources · step 6"]
     buyer(["<b>Buyer</b><br/>checks a listing"])
+    make["<b>Make results</b><br/>CI runs a PR's pipeline, on request · step 8"]
+    seal{{"<b>Seal</b> on dvc.lock<br/>signed by GitHub: made in CI · step 8"}}
     job["<b>Monthly refresh</b><br/>scheduled: retrain, PR, merges if normal · step 7"]
     mon["<b>Monitoring</b><br/>deployed model vs new sales, figures · step 7"]
 
@@ -189,6 +191,9 @@ flowchart LR
     api --> demo -.-> buyer
     src -- "monthly" --> job -- "new snapshot,<br/>dvc repro" --> snap
     job -- "PR" --> ci
+    make -- "runs" --> pipe
+    make & job -- "sign" --> seal
+    seal -- "checked by" --> ci & release
     job -- "scores the deployed model" --> mon
 
     classDef todo stroke-dasharray: 5 5
@@ -199,6 +204,30 @@ Solid: what exists today. Dashed: the building blocks and links to come, so
 the map grows with the roadmap. The pipeline's inside is in
 [Running the pipeline](#running-the-pipeline).
 
+### Key concepts
+
+The ideas behind steps 5 to 8, in plain words, and where this project uses them.
+
+| Concept | What it means | Here |
+|---|---|---|
+| **Quality gate** | An automatic check that refuses a change if the model gets worse | On every PR that touches the project |
+| **Branch and tag rules** | GitHub refuses certain actions, whoever tries | `main` only changes through a checked PR; release tags can't be moved, and only the bot creates them |
+| **Infrastructure as code** | Cloud resources are described in files, reviewed like code, and created from them | Terraform, in [infra/](infra/README.md) |
+| **OIDC** | A workflow proves who it is to AWS and borrows access for an hour, so there is no password to store or leak | Every workflow that reaches AWS |
+| **Least privilege** | Each person or job gets only the access its task needs | Separate AWS roles to retrain, make results, release and deploy |
+| **GitHub environment** | A named set of settings and secrets, with rules on who may use it | The jobs that retrain, make results and release: each has its own, for `main` only |
+| **Pinning** | Naming the exact version of what we use, by fingerprint, because a version name can be moved to other content | GitHub Actions, base images, `uv.lock` |
+| **Bot (GitHub App)** | An account for automation, with its own few permissions and keys that last an hour | Opens the monthly PRs, commits results, publishes releases |
+| **Auto-merge** | A PR merges by itself once its checks pass | The monthly refresh, in a normal month only |
+| **Drift** | The world moves away from what the model learned, so its errors grow | Followed in [monitoring/](monitoring/README.md), month by month |
+| **Fingerprint (hash)** | A short code computed from a file: change one character and it changes | How DVC names files, and how a release knows that the model changed |
+| **Serverless** | AWS runs the server and starts it when needed: nothing to maintain, no bill while idle | The demo (Lambda) and MLflow |
+| **Service quota** | A limit AWS sets per account, raised on request | The MLflow App: a new account may allow none |
+| **Provenance** | Being able to show where a result comes from: which code, which data, which machine | `dvc.lock` records the code and data; the seal adds the machine |
+| **Signed attestation (the seal)** | A statement signed by GitHub: this workflow made this exact file. Like a lab's seal on a report | On `dvc.lock`, checked before a merge, a release and a deployment |
+| **Separation of duties** | Whoever does the work can't also approve or publish it | The job that runs a PR's code can't publish; the one that publishes never runs it |
+| **Cache poisoning** | Planting a bad file in a shared cache, for a more trusted job to pick up later | Workflows that publish don't use the shared cache |
+
 ### Decisions deferred, and when they're made
 
 | Decision | Step |
@@ -206,7 +235,7 @@ the map grows with the roadmap. The pipeline's inside is in
 | Primary metric and the "good enough" threshold | 2: decided ([ADR-0006](docs/adr/0006-log-mae-and-good-enough-threshold.md)) |
 | Geocoding via OneMap (separate terms and account) | 2: deferred, revisit if new blocks become a larger share |
 | MLflow hosting | 3: decided ([ADR-0007](docs/adr/0007-mlflow-local-tracking-s3-artifacts.md)), 7: moved to AWS ([ADR-0012](docs/adr/0012-mlflow-on-a-sagemaker-serverless-app.md)) |
-| Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), revisit at 6–7 |
+| Where the quality gate's metrics come from: committed with the change, not rerun by CI | 5: decided ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)), 8: changed, CI makes and signs them ([ADR-0015](docs/adr/0015-ci-makes-what-ships-and-seals-it.md)) |
 | Releases: how one name pins the code, the data and the model | 6: decided ([ADR-0011](docs/adr/0011-locked-demo-on-lambda-deployed-by-release.md)), automated at 7 |
 | Price range: its level and how it is built | 6: decided ([ADR-0009](docs/adr/0009-80-percent-price-range.md)), 7: its own range for street and town estimates ([ADR-0014](docs/adr/0014-street-and-town-estimates-get-their-own-range.md)) |
 | Inputs the API asks for, and what it logs | 6: decided ([ADR-0010](docs/adr/0010-api-looks-up-places-and-stores-no-inputs.md)) |
@@ -230,6 +259,7 @@ the map grows with the roadmap. The pipeline's inside is in
 - [ADR-0012](docs/adr/0012-mlflow-on-a-sagemaker-serverless-app.md): MLflow runs are logged to a serverless MLflow App on AWS
 - [ADR-0013](docs/adr/0013-monthly-refresh-merges-itself-when-the-month-is-normal.md): a monthly refresh merges itself when the month looks normal
 - [ADR-0014](docs/adr/0014-street-and-town-estimates-get-their-own-range.md): street and town estimates get their own price range
+- [ADR-0015](docs/adr/0015-ci-makes-what-ships-and-seals-it.md): CI makes what ships, and seals it
 
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
@@ -256,12 +286,14 @@ which AWS profile to use, in `.dvc/config.local`, which is not committed.
 
 ```bash
 uv run hdb-resale ingest                    # writes data/raw/resale.csv + snapshot.json
-uv run dvc add data/raw/resale.csv          # version it (then commit, and dvc push)
+uv run dvc add data/raw/resale.csv          # version it, to try it here
 ```
 
 Ingestion stays outside the pipeline below: its input is the live API, which
 changes every month, so the pipeline starts from the versioned snapshot. A new
 snapshot changes its hash, and the next `dvc repro` reruns everything after it.
+The snapshots behind what ships come from the monthly refresh, which can also be
+started by hand.
 
 `data/raw/snapshot.json` records where and when each snapshot came from:
 access date, the source's last update, row count, columns, and a sha256
@@ -273,13 +305,25 @@ fingerprint of the file.
 aws sso login --profile bjayles-workloads-admin
 export AWS_PROFILE=bjayles-workloads-admin  # the last stage logs to MLflow, on AWS
 export MLFLOW_TRACKING_URI=$(terraform -chdir=infra output -raw mlflow_tracking_uri)
-uv run dvc repro                            # rerun what changed since the last run
-uv run dvc push                             # send the model and the MLflow receipt to S3
+uv run dvc repro                            # rerun what changed since the last run: a draft
 uv run dvc metrics show                     # the latest scores
 uv run dvc dag                              # the stages, in the terminal
 uv run pytest                               # the tests
-uv run hdb-resale gate                      # CI's quality gate, before pushing
+uv run hdb-resale gate                      # CI's quality gate, on the draft
+git restore dvc.lock metrics                # drop the draft before committing the code
 ```
+
+**Making the official results:** a laptop run is a draft; what ships is made by
+CI ([ADR-0015](docs/adr/0015-ci-makes-what-ships-and-seals-it.md)). For a PR that
+changes the model:
+
+1. Push the code, without `dvc.lock` or the metrics, and open the PR.
+2. Read the PR's code, since the next step runs it, then start the workflow
+   ([hdb-resale-results](../../.github/workflows/hdb-resale-results.yml)), from the
+   Actions tab or with `gh workflow run hdb-resale-results.yml -f pr=<number>`.
+3. It reruns every stage, stores the model, seals `dvc.lock` and commits the
+   results to the PR as the bot. CI then checks the seal and the quality gate.
+4. `git pull` before working on the branch again.
 
 **Tests:** unit tests for each module, and a smoke test that runs every stage
 on a tiny snapshot in a throwaway folder (no S3, no network). `uv run pytest`
@@ -290,12 +334,12 @@ drops below 90% (a floor against untested code, not a target).
 mode) and the tests on GitHub Actions
 ([workflow](../../.github/workflows/hdb-resale.yml)), then, on PRs, the
 **quality gate** ([ADR-0008](docs/adr/0008-quality-gate-on-committed-metrics.md)):
-the committed metrics must be fresh (`dvc.lock` matches the code), no worse
+the committed metrics must be made by CI (the seal on `dvc.lock`), fresh
+(`dvc.lock` matches the code), no worse
 than main's on validation (log-space MAE + 0.002), and good enough on test. A
 deliberate regression needs the `accept-regression` label, then an
 `Accepted regression: <why>` line in the PR description (in that order: editing
-the description restarts the check). Commit `dvc repro`'s results with every
-change to the code or params.
+the description restarts the check).
 
 **Monthly refresh:** on the 15th of each month, a scheduled workflow
 ([workflow](../../.github/workflows/hdb-resale-retrain.yml)) downloads a new
@@ -335,8 +379,8 @@ on its last release and the monitoring record keeps its history.
 
 **Protections**, repo-wide: a secret scan on every PR and of the whole history,
 CodeQL code scanning, Dependabot alerts and grouped update PRs
-([config](../../.github/dependabot.yml)), and release tags that can't be moved or
-deleted.
+([config](../../.github/dependabot.yml)), and release tags that only the
+bot can create, and that nobody can move or delete.
 
 **As a package:** `hdb-resale[tracking]` installs everything the pipeline
 needs, and `hdb-resale[api]` what the API needs, without MLflow.
