@@ -1,6 +1,7 @@
 # The project's AWS resources. This file: the demo (where its image is stored, what runs
 # it, its locked address, its logs, and the role CI borrows to deploy). mlflow.tf: the
-# tracking server. retrain.tf: the monthly job's role.
+# tracking server. retrain.tf: the monthly job's role. results.tf: the roles that make a
+# PR's results.
 # release.tf: the release workflow's role. Read infra/README.md before applying.
 
 terraform {

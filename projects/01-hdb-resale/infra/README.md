@@ -9,6 +9,9 @@ Terraform describes the project's AWS resources, in the `bjayles-workloads` acco
   reach the runs' files in S3 (project ADR-0012).
 - `retrain.tf`, the role the monthly refresh borrows, through OIDC: the project's data,
   models and MLflow, nothing else (project ADR-0013).
+- `results.tf`, the two roles of the "make results" workflow: one runs a PR's code and
+  can only read the data and log to MLflow, the other only adds files to the storage
+  (project ADR-0015).
 - `release.tf`, the role the release workflow borrows, through OIDC: it can only read
   the files DVC stores (project ADR-0011).
 

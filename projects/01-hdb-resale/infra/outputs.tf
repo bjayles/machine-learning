@@ -27,3 +27,8 @@ output "release_role_arn" {
   description = "The role the release workflow assumes."
   value       = aws_iam_role.release.arn
 }
+
+output "results_role_arns" {
+  description = "The roles the two halves of the \"make results\" workflow assume."
+  value       = { for half, role in aws_iam_role.results : half => role.arn }
+}
