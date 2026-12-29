@@ -1,5 +1,7 @@
 # The quality gate checks the committed metrics; CI doesn't rerun the pipeline
 
+> Partly superseded by [ADR-0015](0015-ci-makes-what-ships-and-seals-it.md): the committed metrics are now made and signed by CI. The gate's checks, below, still apply.
+
 Every PR that touches this project runs a model-quality gate in CI (`hdb-resale gate`, `src/hdb_resale/gate.py`). CI has no data and no AWS access, so it doesn't retrain: it judges the `metrics/summary.json` committed with the change, after checking it can trust it. Four checks:
 
 - **Fresh:** `dvc status` finds no change to the code, params, stages or metrics since `dvc.lock`, other than data missing from the CI machine. So the committed metrics come from the committed code, and a change can't skip `dvc repro`.

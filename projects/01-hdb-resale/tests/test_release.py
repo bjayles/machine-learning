@@ -156,6 +156,18 @@ def test_run_makes_no_release_when_nothing_that_ships_changed(project, capsys):
     assert not (folder / "notes.md").exists()
 
 
+def test_run_releases_new_code_with_the_same_model_when_asked(project, capsys):
+    folder, history = project
+    history["show"] = yaml.safe_dump(lock(model="m2"))
+
+    release.run("HEAD~1", folder / "notes.md", always=True)
+
+    assert capsys.readouterr().out == "hdb-resale_26.10.0\n"
+    text = (folder / "notes.md").read_text()
+    assert "the model is the same" in text
+    assert "changed the model that ships" not in text
+
+
 BEFORE = {
     "summary": {"mdape": 0.032, "p90_ape": 0.09, "log_mae": 0.042, "bias": -0.001},
     "price_range": {"low": 0.93, "high": 1.07, "test_coverage": 0.79},

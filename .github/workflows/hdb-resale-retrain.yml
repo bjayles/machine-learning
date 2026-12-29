@@ -13,7 +13,8 @@ on:
 # The OIDC token borrows the retrain role; everything written to GitHub goes through the
 # bot's token, not this workflow's
 permissions:
-  id-token: write
+  id-token: write  # to borrow the role, and to sign
+  attestations: write  # to record the signature
   contents: read
 
 # One refresh at a time
@@ -26,7 +27,8 @@ jobs:
   refresh:
     # Holds the bot's key, the role and the MLflow App's address; only main may use it
     environment: monthly-retrain
-    runs-on: ubuntu-latest
+    # One fixed system for everything that ships: another one can move the last decimals
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
       run:
@@ -64,8 +66,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         if: steps.open.outputs.skip != 'true'
         with:
-          enable-cache: true
-          cache-dependency-glob: projects/01-hdb-resale/uv.lock
+          enable-cache: false  # a shared cache could carry a file planted by a PR's code
 
       - name: Install
         if: steps.open.outputs.skip != 'true'
@@ -103,6 +104,13 @@ jobs:
           uv run dvc add data/raw/resale.csv
           uv run dvc repro
           uv run dvc push
+
+      # GitHub signs that this run made dvc.lock: CI refuses the PR otherwise (ADR-0015)
+      - name: Seal dvc.lock
+        if: steps.data.outputs.new == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: projects/01-hdb-resale/dvc.lock
 
       # Normal month or not (ADR-0013): decides below whether the PR may merge by itself
       - name: Check the month

@@ -11,8 +11,13 @@ on:
     # Only dvc.lock records the fingerprints of what ships
     paths: [projects/01-hdb-resale/dvc.lock]
   # By hand, on main: releases what changed since the latest release, if anything (to
-  # catch up after a failed run)
+  # catch up after a failed run), or the same model with new code
   workflow_dispatch:
+    inputs:
+      always:
+        description: Release even if the model didn't change, to ship new code
+        type: boolean
+        default: false
 
 # The OIDC token borrows the read-only release role; the release itself is published with
 # the bot's token
@@ -20,6 +25,7 @@ permissions:
   id-token: write
   contents: read
   pull-requests: read  # the merged PRs' release notes
+  attestations: read  # the seal on dvc.lock
 
 # One release at a time, so two can't take the same number
 concurrency: hdb-resale-release
@@ -44,8 +50,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          enable-cache: true
-          cache-dependency-glob: projects/01-hdb-resale/uv.lock
+          enable-cache: false  # a shared cache could carry a file planted by a PR's code
 
       - name: Install
         run: uv sync --locked
@@ -57,11 +62,19 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          ALWAYS: ${{ inputs.always && '--always' || '' }}
         run: |
           base=${BEFORE:-$(git tag --list 'hdb-resale_*' --sort=-v:refname | head -1)}
-          tag=$(uv run hdb-resale release --base "$base" --notes release-notes.md)
+          tag=$(uv run hdb-resale release --base "$base" --notes release-notes.md $ALWAYS)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -n "$tag" ]; then echo "Releasing $tag"; else echo "Nothing that ships changed."; fi
+
+      # Nothing ships unless CI made it (ADR-0015)
+      - name: Check the seal
+        if: steps.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ../../.github/scripts/hdb-resale-check-seal.sh dvc.lock
 
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
         if: steps.plan.outputs.tag != ''

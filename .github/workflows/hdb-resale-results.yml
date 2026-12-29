@@ -1,0 +1,124 @@
+# Makes the official results of a PR that changes the model (project ADR-0015): laptops
+# experiment, CI makes what ships. Started by hand when the PR is ready:
+#
+#   gh workflow run hdb-resale-results.yml -f pr=<number>       (or from the Actions tab)
+#
+# READ THE PR'S CODE FIRST: the `run` job executes it. Duties are separated: the job that
+# runs the code can't publish, and the one that publishes (hdb-resale-publish.yml) never
+# runs it.
+name: hdb-resale-results
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The PR's number (read its code first, this runs it)
+        required: true
+        type: number
+
+run-name: "hdb-resale results for PR #${{ inputs.pr }}"
+
+permissions: {}
+
+# One run at a time per PR; a new one waits rather than stopping one that is publishing
+concurrency: hdb-resale-results-${{ inputs.pr }}
+
+env:
+  AWS_REGION: ap-southeast-1
+
+jobs:
+  # Which commit exactly: fixed here, before any of the PR's code runs
+  plan:
+    # The workflow itself always comes from main: a PR can't rewrite its own rules
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.pr.outputs.branch }}
+      commit: ${{ steps.pr.outputs.commit }}
+    steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
+            --json state,isCrossRepository,headRefName,headRefOid > pr.json
+          # A fork's code comes from outside the team: never run here
+          jq -e '.state == "OPEN" and (.isCrossRepository | not)' pr.json > /dev/null \
+            || { echo "::error::PR $PR isn't open, or comes from a fork."; exit 1; }
+          echo "branch=$(jq -r .headRefName pr.json)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -r .headRefOid pr.json)" >> "$GITHUB_OUTPUT"
+
+  # Runs the PR's code. It can read the data and log to MLflow; it can't write to the
+  # model storage, push to git or sign. Its signature would name this file, which
+  # hdb-resale-check-seal.sh refuses.
+  run:
+    needs: plan
+    # Holds the run role and the MLflow App's address, no secret; only main may use it
+    environment: results-run
+    # One fixed system for everything that ships: another one can move the last decimals
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write  # to borrow the run role
+    defaults:
+      run:
+        working-directory: projects/01-hdb-resale
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false  # nothing kept from a run of unreviewed code
+
+      - name: Install
+        run: uv sync --locked
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        with:
+          role-to-assume: ${{ vars.HDB_RESALE_RESULTS_RUN_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true  # the repo is public, and so are these logs
+
+      # Every stage, whatever dvc.lock says: a result made elsewhere is never reused
+      - name: Run the whole pipeline
+        env:
+          MLFLOW_TRACKING_URI: ${{ vars.HDB_RESALE_MLFLOW_URI }}
+        run: |
+          uv run dvc pull data/raw/resale.csv
+          uv run dvc repro --force
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: results
+          path: |
+            projects/01-hdb-resale/dvc.lock
+            projects/01-hdb-resale/metrics/
+            projects/01-hdb-resale/models/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Stores, seals and commits what `run` made, without running the PR's code
+  publish:
+    needs: [plan, run]
+    permissions:
+      contents: read
+      id-token: write  # to borrow the publish role, and to sign
+      attestations: write  # to record the signature
+    # Same commit as this file, so main's too
+    uses: ./.github/workflows/hdb-resale-publish.yml  # zizmor: ignore[self-repository]
+    with:
+      pr: ${{ inputs.pr }}
+      branch: ${{ needs.plan.outputs.branch }}
+      commit: ${{ needs.plan.outputs.commit }}
+    # The bot's key lives in the results-publish environment, which the called job names:
+    # GitHub only hands it over with `inherit`. The repo itself has no secrets to share
+    secrets: inherit  # zizmor: ignore[secrets-inherit]

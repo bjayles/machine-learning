@@ -8,6 +8,14 @@ Every change lives on its own branch and reaches `main` through a PR that Bertra
 
 A PR that changes a project's pipeline code (the `src/` files its `dvc.yaml` stages depend on), `params.yaml`, `dvc.yaml` or its `uv.lock` ends its description with one plain-words line: `Release note: <what changes for someone using the estimates>`. The next release's notes list it under Method; without it, they fall back to the PR title. Write it for a reader who doesn't read code: the change and its effect, no file or function names.
 
+## Results are made by CI
+
+A PR that changes what a project ships never carries results made on a laptop (HDB: project ADR-0015). Run `dvc repro` locally to explore, leave `dvc.lock` and `metrics/` out of the commit (`git restore dvc.lock metrics`), then, once the PR's code is reviewed, start `gh workflow run hdb-resale-results.yml -f pr=<number>`: the bot commits the official results to the PR. Pull before working on it again.
+
+## Project README: concepts
+
+A PR that brings in a new tool or idea adds it to the README's "Key concepts" table: what it means in one plain sentence, and where the project uses it.
+
 ## Project README diagrams
 
 Each project README keeps its Mermaid diagrams (for HDB: the system map, how the model was reached, the pipeline) up to date: when a step or PR changes what a diagram shows, update the diagram in the same PR. Check the pipeline diagram against `uv run dvc dag`. Take every number from a notebook or an ADR.

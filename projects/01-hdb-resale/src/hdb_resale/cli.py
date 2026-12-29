@@ -6,7 +6,7 @@ what was typed (which subcommand, which options) and calls the matching function
 elsewhere. Each pipeline stage's own work lives in `stages/`, which is what dvc.yaml
 tracks, so editing this file never makes DVC rerun the pipeline.
 
-Subcommands (all but `ingest`, `gate`, `check-month`, `monitor`, `release` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
+Subcommands (all but `ingest`, `gate`, `check-month`, `monitor`, `release`, `place-results` and `serve` are pipeline stages, run by `dvc repro`, see dvc.yaml):
     ingest             Download a full snapshot of the resale dataset (see ingest.py).
     clean              Clean the raw snapshot into data/interim (see stages/clean.py).
     backtest-baseline  Backtest the reference baseline on both periods.
@@ -21,6 +21,7 @@ Subcommands (all but `ingest`, `gate`, `check-month`, `monitor`, `release` and `
     check-month        Check that a monthly refresh looks normal (see normal_month.py).
     monitor            Score the deployed model on the new months, redraw the figures (see monitoring.py).
     release            Name and describe the release this commit makes, if any (see release.py).
+    place-results      Sort the results CI made for a PR: git or storage (see results.py).
 
 Settings (the model's, the baseline's, the backtest's, the range's) come from params.yaml.
 
@@ -30,7 +31,7 @@ Run `uv run hdb-resale --help` (or `... ingest --help`) to list them and their o
 import argparse
 from pathlib import Path
 
-from hdb_resale import gate, monitoring, normal_month, release
+from hdb_resale import gate, monitoring, normal_month, release, results
 from hdb_resale.ingest import ingest
 from hdb_resale.stages import (
     backtest_baseline,
@@ -180,6 +181,25 @@ def main() -> None:
         default=Path("release-notes.md"),
         help="Where to write the release notes (default: release-notes.md).",
     )
+    release_parser.add_argument(
+        "--always",
+        action="store_true",
+        help="Make a release even if the model didn't change, to ship new code.",
+    )
+
+    # hdb-resale place-results: the publishing half of the "make results" workflow
+    results_parser = subcommands.add_parser(
+        "place-results", help="Sort the results CI made for a PR: git or storage."
+    )
+    results_parser.add_argument(
+        "--results", type=Path, required=True, help="The folder the run filled."
+    )
+    results_parser.add_argument(
+        "--project", type=Path, required=True, help="The PR's project folder."
+    )
+    results_parser.add_argument(
+        "--store", type=Path, required=True, help="Where to lay out what DVC stores."
+    )
 
     args = parser.parse_args()
 
@@ -193,7 +213,8 @@ def main() -> None:
         "gate": lambda: gate.run(args.base, args.accept_regression),
         "check-month": lambda: normal_month.run(args.base),
         "monitor": lambda: monitoring.run(args.base),
-        "release": lambda: release.run(args.base, args.notes),
+        "release": lambda: release.run(args.base, args.notes, always=args.always),
+        "place-results": lambda: results.run(args.results, args.project, args.store),
     }
     if args.command in commands:
         commands[args.command]()
