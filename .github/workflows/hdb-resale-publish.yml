@@ -1,0 +1,107 @@
+# The publishing half of hdb-resale-results.yml (project ADR-0015): takes the files the
+# run made, checks them, stores the model, seals dvc.lock and commits the results to the
+# PR as the project's bot. It never runs the PR's code: the tools used here are main's.
+#
+# A file of its own because GitHub signs with the name of the workflow file: only this
+# one, and the two scheduled jobs that run main's code, are accepted as signers
+# (.github/scripts/hdb-resale-check-seal.sh).
+name: hdb-resale-publish
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        required: true
+        type: number
+      branch:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  AWS_REGION: ap-southeast-1
+  STORAGE: s3://bjayles-machine-learning/hdb-resale/files/md5  # as in .dvc/config
+
+jobs:
+  publish:
+    # Holds the bot's key and the publish role; only main may use it
+    environment: results-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # main's code and libraries: the tools
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: main
+          persist-credentials: false
+      # The PR, as files to read and commit to: nothing in it is run
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          path: pr
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: results
+          path: results
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false  # a shared cache could carry a file planted by a PR's code
+
+      # Each file must be the one dvc.lock describes; then metrics go to the PR's folder,
+      # and the model to store/, named as in the DVC storage
+      - name: Check and sort the results
+        run: |
+          uv run --locked --project main/projects/01-hdb-resale hdb-resale place-results \
+            --results results --project pr/projects/01-hdb-resale --store store
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        with:
+          role-to-assume: ${{ vars.HDB_RESALE_RESULTS_PUBLISH_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true  # the repo is public, and so are these logs
+      - name: Store the model
+        run: aws s3 cp --recursive --only-show-errors store "$STORAGE"
+
+      # Before the commit: CI looks for the seal as soon as the commit arrives
+      - name: Seal dvc.lock
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: results/dvc.lock
+
+      - id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ vars.RESALE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESALE_BOT_PRIVATE_KEY }}
+          permission-contents: write  # the commit, nothing else
+
+      # As the bot, so that the push starts CI. Refused by git if the branch has moved
+      # since: the results would be those of older code
+      - name: Commit the results to the PR
+        working-directory: pr/projects/01-hdb-resale
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}
+          BRANCH: ${{ inputs.branch }}
+          COMMIT: ${{ inputs.commit }}
+          PR: ${{ inputs.pr }}
+        run: |
+          id=$(gh api "/users/${BOT}%5Bbot%5D" --jq .id)
+          git config user.name "${BOT}[bot]"
+          git config user.email "${id}+${BOT}[bot]@users.noreply.github.com"
+          git add dvc.lock metrics
+          git commit -m "Results made by CI for ${COMMIT:0:7}" \
+            -m "Run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/${BRANCH}"
+          echo "Committed to PR #${PR}: pull before working on it again."

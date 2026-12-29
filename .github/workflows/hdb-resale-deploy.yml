@@ -13,6 +13,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  attestations: read  # the seal on dvc.lock
 
 # One deployment at a time
 concurrency: hdb-resale-deploy
@@ -35,6 +36,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false  # nothing here pushes to git
+
+      # Nothing ships unless CI made it (ADR-0015). Releases older than the seal run
+      # their own, older version of this file: going back to them still works
+      - name: Check the seal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ../../.github/scripts/hdb-resale-check-seal.sh dvc.lock
 
       # The release's files, checked against its fingerprints and against dvc.lock,
       # so the image holds exactly the model this tag's pipeline produced

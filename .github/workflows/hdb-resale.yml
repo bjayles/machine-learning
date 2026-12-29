@@ -16,9 +16,10 @@ on:
   push:
     branches: [main]
 
-# Read the code, nothing more: no secrets or AWS access needed (tests use fake data)
+# Read only: no secrets or AWS access needed (tests use fake data)
 permissions:
   contents: read
+  attestations: read  # the seal on dvc.lock
 
 # A new push to the same PR cancels the run still checking the old one. On main every
 # commit has its own group: two quick merges are both checked to the end
@@ -43,14 +44,14 @@ jobs:
           fetch-depth: 0  # history, to list the files changed since the base
           persist-credentials: false  # nothing here pushes to git
 
-      # The path filter: did this PR (or push) change the project or this workflow?
+      # The path filter: did this PR (or push) change the project or its workflows?
       - name: Detect project changes
         id: changes
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if git diff --name-only "$BASE" HEAD \
-              | grep -qE '^(projects/01-hdb-resale/|\.github/workflows/hdb-resale\.yml$)'; then
+              | grep -qE '^(projects/01-hdb-resale/|\.github/(workflows|scripts)/hdb-resale)'; then
             echo "project=true" >> "$GITHUB_OUTPUT"
           else
             echo "project=false" >> "$GITHUB_OUTPUT"
@@ -81,6 +82,20 @@ jobs:
       - name: Test
         if: steps.changes.outputs.project == 'true'
         run: uv run pytest
+
+      # Laptops experiment, CI makes what ships (project ADR-0015): changed results must
+      # carry the seal that only the project's own workflows can get
+      - name: Results made by CI
+        if: steps.changes.outputs.project == 'true' && github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- dvc.lock; then
+            echo "The results are main's: nothing to check."
+          else
+            ../../.github/scripts/hdb-resale-check-seal.sh dvc.lock
+          fi
 
       # Committed metrics vs main's (project ADR-0008). The `accept-regression` label
       # plus an "Accepted regression: <why>" line in the PR description overrides a

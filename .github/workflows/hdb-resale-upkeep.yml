@@ -13,7 +13,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write
+  id-token: write  # to borrow the role, and to sign
+  attestations: write  # to record the signature
   contents: read
 
 # Never alongside the monthly refresh: both rerun the pipeline and push to the DVC storage
@@ -26,7 +27,8 @@ jobs:
   upkeep:
     # The monthly refresh's environment: the same bot, role and MLflow App, main only
     environment: monthly-retrain
-    runs-on: ubuntu-latest
+    # One fixed system for everything that ships: another one can move the last decimals
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
       run:
@@ -58,6 +60,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         if: steps.open.outputs.skip != 'true'
+        with:
+          enable-cache: false  # a shared cache could carry a file planted by a PR's code
 
       # Within the ranges pyproject.toml allows; lists what moved for the PR
       - name: Update the libraries
@@ -95,6 +99,13 @@ jobs:
           uv run dvc repro --force
           uv run dvc push
           uv run dvc metrics diff HEAD --md --precision 4 > metrics.md
+
+      # GitHub signs that this run made dvc.lock: CI refuses the PR otherwise (ADR-0015)
+      - name: Seal dvc.lock
+        if: steps.libraries.outputs.changed == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: projects/01-hdb-resale/dvc.lock
 
       - name: Open the PR
         if: steps.libraries.outputs.changed == 'true'
