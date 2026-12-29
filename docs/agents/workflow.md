@@ -43,4 +43,6 @@ Each project is independent (repo ADR-0001): run its commands from its folder (`
 Sign in with `aws sso login --profile <profile>`; credentials are short-lived and no long-lived access keys exist (repo ADR-0002).
 
 - `bjayles-workloads-admin`: project work (S3 data, DVC, anything a project runs). The default choice.
-- `bjayles-admin`: management account, for account administration only (Organizations, IAM Identity Center, billing).
+- `bjayles-admin`: management account, for account administration only (Organizations, IAM Identity Center, billing). `infra/access/` (the team's groups and rights, repo ADR-0003) is applied with it, by Bertrand only.
+
+Every new role of a project carries its permissions boundary (HDB: `infra/boundary.tf`). When a group's rights change, run `infra/access/check_rights.py` and read it before applying.

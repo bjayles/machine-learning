@@ -5,6 +5,9 @@ Terraform describes the project's AWS resources, in the `bjayles-workloads` acco
 - `main.tf`, the demo: an image repository (ECR), the Lambda function that runs the
   image, its locked address (function URL, signed requests only), its logs (kept 14
   days), and the role GitHub Actions borrows to deploy, through OIDC.
+- `boundary.tf`, the ceiling of every role below: the most any of them can do. Only an
+  administrator can change it; the rest can be applied by the `hdb-resale-infra` group
+  ([who can do what](../../../infra/access/README.md)).
 - `mlflow.tf`, the MLflow App that every pipeline run logs to, and the role it uses to
   reach the runs' files in S3 (project ADR-0012).
 - `retrain.tf`, the role the monthly refresh borrows, through OIDC: the project's data,

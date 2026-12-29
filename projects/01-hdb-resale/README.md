@@ -155,7 +155,7 @@ one building block, when a problem calls for it.
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
 | 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), a price range per location level, yearly review, SageMaker AI serverless MLflow, AWS service quotas |
-| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege, repeatable training (solver tolerance); to come: CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center |
+| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege, repeatable training (solver tolerance), IAM Identity Center groups, permissions boundary; to come: CONTRIBUTING, PR template, CODEOWNERS, runbook |
 
 ### How the pieces fit together
 
@@ -225,6 +225,9 @@ The ideas behind steps 5 to 8, in plain words, and where this project uses them.
 | **Service quota** | A limit AWS sets per account, raised on request | The MLflow App: a new account may allow none |
 | **Provenance** | Being able to show where a result comes from: which code, which data, which machine | `dvc.lock` records the code and data; the seal adds the machine |
 | **Signed attestation (the seal)** | A statement signed by GitHub: this workflow made this exact file. Like a lab's seal on a report | On `dvc.lock`, checked before a merge, a release and a deployment |
+| **Groups and permission sets** | People never get rights directly: they join a group (a job in the team), and the group carries the rights | Two groups on AWS, data scientist and infra ([infra/access](../../infra/access/README.md)) |
+| **Privilege escalation** | Using a right you have to give yourself more | Creating a role with every right, then borrowing it |
+| **Permissions boundary (the ceiling)** | The most a role can ever do, whatever its own rules say; it closes that way up | On every role of the project ([boundary.tf](infra/boundary.tf)) |
 | **Separation of duties** | Whoever does the work can't also approve or publish it | The job that runs a PR's code can't publish; the one that publishes never runs it |
 | **Solver tolerance** | Some models are solved by getting closer step by step; the tolerance says when to stop. Stop too early and two machines give slightly different answers | 1e-13 in `models.py`, then coefficients rounded to 6 decimals, so that every machine makes the same file |
 | **Cache poisoning** | Planting a bad file in a shared cache, for a more trusted job to pick up later | Workflows that publish don't use the shared cache |
@@ -265,7 +268,8 @@ The ideas behind steps 5 to 8, in plain words, and where this project uses them.
 Repo-wide conventions (independent package, shared data bucket) are in the
 root [ADR-0001](../../docs/adr/0001-monorepo-conventions.md), and the data
 storage setup (S3 in a dedicated workloads account) in root
-[ADR-0002](../../docs/adr/0002-s3-in-a-workloads-account.md).
+[ADR-0002](../../docs/adr/0002-s3-in-a-workloads-account.md), and the team's access to
+AWS in root [ADR-0003](../../docs/adr/0003-team-access-through-groups.md).
 
 ## Getting the data
 
@@ -305,7 +309,7 @@ fingerprint of the file.
 ```bash
 aws sso login --profile bjayles-workloads-admin
 export AWS_PROFILE=bjayles-workloads-admin  # the last stage logs to MLflow, on AWS
-export MLFLOW_TRACKING_URI=$(terraform -chdir=infra output -raw mlflow_tracking_uri)
+export MLFLOW_TRACKING_URI=$(aws sagemaker list-mlflow-apps --query 'Summaries[?Name==`hdb-resale`].Arn' --output text)
 uv run dvc repro                            # rerun what changed since the last run: a draft
 uv run dvc metrics show                     # the latest scores
 uv run dvc dag                              # the stages, in the terminal
