@@ -79,3 +79,27 @@ number of MLflow Apps that can be created"). Service Quotas only accepts request
 the default of 3, so raising it from 0 takes a support case (Support Center, "Service
 limit increase"). Then give the monthly refresh the App's address:
 `gh variable set HDB_RESALE_MLFLOW_URI --env monthly-retrain --body "$(terraform output -raw mlflow_tracking_uri)"`.
+
+## The settings on GitHub
+
+Terraform only describes AWS. On GitHub's side, each job that retrains, makes results or
+releases has its own environment, for the `main` branch only (repo Settings,
+Environments):
+
+| Environment | Used by | Variables | Secret |
+|---|---|---|---|
+| `monthly-retrain` | monthly refresh, quarterly upkeep | `HDB_RESALE_RETRAIN_ROLE`, `HDB_RESALE_MLFLOW_URI`, `RESALE_BOT_CLIENT_ID` | the bot's key |
+| `results-run` | "make results", the half that runs a PR's code | `HDB_RESALE_RESULTS_RUN_ROLE`, `HDB_RESALE_MLFLOW_URI` | none, on purpose |
+| `results-publish` | "make results", the half that publishes | `HDB_RESALE_RESULTS_PUBLISH_ROLE`, `RESALE_BOT_CLIENT_ID` | the bot's key |
+| `release` | release workflow | `HDB_RESALE_RELEASE_ROLE`, `RESALE_BOT_CLIENT_ID` | the bot's key |
+
+The roles' addresses come from `terraform output`. The bot's key is a different one in
+each environment, so that one can be replaced without touching the others: generate it
+in the GitHub App's settings, then, from the folder it was downloaded to:
+
+```bash
+gh secret set RESALE_BOT_PRIVATE_KEY --env <environment> < <the key>.pem && rm <the key>.pem
+```
+
+Two tag rules (Settings, Rules) protect the releases: nobody can move or delete an
+`hdb-resale_*` tag, and only the bot can create one.
