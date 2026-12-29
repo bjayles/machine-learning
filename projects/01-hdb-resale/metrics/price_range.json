@@ -2,8 +2,8 @@
   "share": 0.8,
   "months": 3,
   "latest_month": "2026-11",
-  "low": 0.9316,
-  "high": 1.072692,
+  "low": 0.931601,
+  "high": 1.072662,
   "test_coverage": 0.790109,
   "test_coverage_by_month": {
     "2025-12": 0.789032,
@@ -20,8 +20,8 @@
     "2026-11": 0.780048
   },
   "street_or_town": {
-    "low": 0.928033,
-    "high": 1.103487,
+    "low": 0.928031,
+    "high": 1.103481,
     "test_coverage": 0.786678
   }
 }
