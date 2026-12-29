@@ -10,8 +10,9 @@ name: hdb-resale
 
 on:
   pull_request:
-    # The defaults, plus label and description changes: they can override the gate
-    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    # The defaults, plus description changes: they can override the gate. Not labels: a
+    # bot's PR is opened with some, and each would start a run that cancels the last
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -19,9 +20,10 @@ on:
 permissions:
   contents: read
 
-# A new push to the same PR cancels the run still checking the old one
+# A new push to the same PR cancels the run still checking the old one. On main every
+# commit has its own group: two quick merges are both checked to the end
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 defaults:
@@ -39,6 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # history, to list the files changed since the base
+          persist-credentials: false  # nothing here pushes to git
 
       # The path filter: did this PR (or push) change the project or this workflow?
       - name: Detect project changes
@@ -81,7 +84,8 @@ jobs:
 
       # Committed metrics vs main's (project ADR-0008). The `accept-regression` label
       # plus an "Accepted regression: <why>" line in the PR description overrides a
-      # regression or a model below the threshold, never stale metrics.
+      # regression or a model below the threshold, never stale metrics. The label goes
+      # first: adding the line is what starts this check again.
       - name: Quality gate
         if: steps.changes.outputs.project == 'true' && github.event_name == 'pull_request'
         env:
