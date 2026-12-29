@@ -155,7 +155,7 @@ one building block, when a problem calls for it.
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
 | 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), a price range per location level, yearly review, SageMaker AI serverless MLflow, AWS service quotas |
-| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege; to come: CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center |
+| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege, repeatable training (solver tolerance); to come: CONTRIBUTING, PR template, CODEOWNERS, runbook, IAM Identity Center |
 
 ### How the pieces fit together
 
@@ -226,6 +226,7 @@ The ideas behind steps 5 to 8, in plain words, and where this project uses them.
 | **Provenance** | Being able to show where a result comes from: which code, which data, which machine | `dvc.lock` records the code and data; the seal adds the machine |
 | **Signed attestation (the seal)** | A statement signed by GitHub: this workflow made this exact file. Like a lab's seal on a report | On `dvc.lock`, checked before a merge, a release and a deployment |
 | **Separation of duties** | Whoever does the work can't also approve or publish it | The job that runs a PR's code can't publish; the one that publishes never runs it |
+| **Solver tolerance** | Some models are solved by getting closer step by step; the tolerance says when to stop. Stop too early and two machines give slightly different answers | 1e-13 in `models.py`, then coefficients rounded to 6 decimals, so that every machine makes the same file |
 | **Cache poisoning** | Planting a bad file in a shared cache, for a more trusted job to pick up later | Workflows that publish don't use the shared cache |
 
 ### Decisions deferred, and when they're made

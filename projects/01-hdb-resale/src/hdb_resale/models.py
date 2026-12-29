@@ -30,6 +30,15 @@ COARSER = {"street": "town", "block": "street"}
 LEASE_EDGES = [0, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 100]
 
 
+# The regression is solved step by step, stopping once the answer is this close to exact.
+# scikit-learn's default (1e-6) stops early enough for two machines, which round the last
+# decimals differently, to disagree by a few dollars on an estimate.
+SOLVER_TOLERANCE = 1e-13
+# What is left differs far below this decimal: rounding there gives every machine the same
+# model, to the byte. It moves an estimate by at most a few dollars.
+COEFFICIENT_DECIMALS = 6
+
+
 class HedonicRegression:
     """Linear regression of log price on the flat's characteristics and month levels.
 
@@ -69,10 +78,15 @@ class HedonicRegression:
                         ]
                     ),
                 ),
-                ("regression", LinearRegression()),
+                ("regression", LinearRegression(tol=SOLVER_TOLERANCE)),
             ]
         )
         self.pipeline_.fit(self._features(train), np.log(train["resale_price"]))
+        regression = self.pipeline_.named_steps["regression"]
+        regression.coef_ = regression.coef_.round(COEFFICIENT_DECIMALS)
+        regression.intercept_ = round(
+            float(regression.intercept_), COEFFICIENT_DECIMALS
+        )
 
         # The coarser model, for flats whose street or block has no training sale
         if self.location in COARSER:

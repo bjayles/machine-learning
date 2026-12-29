@@ -5,7 +5,15 @@ import json
 import pytest
 
 from hdb_resale import gate
-from hdb_resale.gate import TOLERANCE, Check, checks, model_changes, stale, verdict
+from hdb_resale.gate import (
+    TOLERANCE,
+    Check,
+    checks,
+    model_changes,
+    other_snapshot,
+    stale,
+    verdict,
+)
 
 # `dvc status --json` on a machine without the data: every file is missing
 MISSING_DATA = {
@@ -17,6 +25,8 @@ MISSING_DATA = {
         {"changed outs": {"data/raw/resale.csv": "not in cache"}}
     ],
 }
+
+COMMITTED = {"src/hdb_resale/train.py", "params.yaml", "metrics/summary.json"}
 
 
 def summary(validation_log_mae: float = 0.0377, good_enough: bool = True) -> dict:
@@ -50,7 +60,31 @@ def run_checks(
 
 
 def test_stale_ignores_data_missing_from_this_machine():
-    assert stale(MISSING_DATA) == []
+    assert stale(MISSING_DATA, COMMITTED) == []
+
+
+def test_stale_ignores_an_experiments_files_left_on_this_laptop():
+    # After pulling CI's results, the local model is still the last draft's
+    status = {
+        "log": [{"changed deps": {"models/model.pkl": "modified"}}],
+        "evaluate": [{"changed deps": {"data/predictions/model.parquet": "modified"}}],
+    }
+
+    assert stale(status, COMMITTED) == []
+
+
+def test_results_from_another_snapshot_are_reported():
+    lock = {
+        "stages": {
+            "clean": {"deps": [{"path": "data/raw/resale.csv", "md5": "old"}]},
+            "train": {"deps": [{"path": "data/interim/resale.parquet", "md5": "x"}]},
+        }
+    }
+
+    assert other_snapshot(lock, "old") == []
+    assert other_snapshot(lock, "new") == [
+        "clean: data/raw/resale.csv is another snapshot"
+    ]
 
 
 def test_stale_reports_changed_code_params_metrics_and_commands():
@@ -68,7 +102,7 @@ def test_stale_reports_changed_code_params_metrics_and_commands():
         "log": ["changed command"],
     }
 
-    assert stale(status) == [
+    assert stale(status, COMMITTED) == [
         "train: src/hdb_resale/train.py modified",
         "train: params.yaml (model) modified",
         "evaluate: metrics/summary.json modified",
@@ -179,7 +213,11 @@ def fake_repo(monkeypatch, tmp_path, *, candidate: dict, data_changed: bool = Fa
     (tmp_path / "metrics/summary.json").write_text(json.dumps(candidate))
     (tmp_path / "data/raw").mkdir(parents=True)
     (tmp_path / "data/raw/resale.csv.dvc").write_text("outs:\n- md5: new\n")
+    (tmp_path / "dvc.lock").write_text(
+        "stages: {clean: {deps: [{path: data/raw/resale.csv, md5: new}]}}"
+    )
     answers = {
+        ("git", "ls-files"): "params.yaml\nmetrics/summary.json\n",
         ("git", "show", "origin/main:./metrics/summary.json"): json.dumps(summary()),
         ("git", "show", "origin/main:./data/raw/resale.csv.dvc"): (
             f"outs:\n- md5: {'old' if data_changed else 'new'}\n"

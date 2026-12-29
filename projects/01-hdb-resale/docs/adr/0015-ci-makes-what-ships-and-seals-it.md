@@ -24,6 +24,10 @@ The publishing half is a workflow file of its own, because the signature names t
 
 The monthly refresh and the quarterly upkeep sign their own results: they run `main`'s code.
 
+## The same run gives the same model
+
+GitHub's machines aren't all alike either: two CI runs of the same code gave two fingerprints. The regression is solved by successive approximations, and scikit-learn's default stops them early (tolerance 1e-6), so machines that round the last decimals differently stopped at slightly different answers. The model now uses a tolerance of 1e-13, then rounds its coefficients to 6 decimals. Eight fits on the same sales in a different order, which changes only the rounding, went from estimates up to S$220 apart to the same file, byte for byte. Rounding itself moves an estimate by at most S$4.
+
 ## Considered Options
 
 - **Run on every push to a PR.** Nothing to start, but a bot commit after each push, and code run before anyone read it. A small change if starting by hand becomes a burden.

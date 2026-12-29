@@ -17,10 +17,11 @@ metrics or a mixed change are never what anyone meant to merge.
 import json
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 
 import yaml
 
-from hdb_resale.stages.common import SNAPSHOT, SUMMARY
+from hdb_resale.stages.common import RAW, SNAPSHOT, SUMMARY
 
 # Twice the window-to-window spread of the log-space MAE (about 0.001, ADR-0006):
 # noise alone shouldn't fail a change
@@ -43,15 +44,19 @@ class Check:
     overridable: bool = False
 
 
-def stale(status: dict) -> list[str]:
-    """List what `dvc status --json` reports as changed, other than missing data.
+def stale(status: dict, committed: set[str]) -> list[str]:
+    """List the committed files that `dvc status --json` reports as changed.
+
+    Only what is committed counts: on a laptop, the data and the model may be those of
+    an experiment, which `dvc pull` or the next run replaces and no PR contains.
 
     Args:
         status: `dvc status --json` output, by stage or tracked file.
+        committed: The files git tracks, relative to the project folder.
 
     Returns:
         One line per change, e.g. "train: params.yaml (model) modified"; empty when
-        dvc.lock matches every file present.
+        dvc.lock matches every committed file.
     """
     changes = []
     for stage, entries in status.items():
@@ -66,9 +71,26 @@ def stale(status: dict) -> list[str]:
                     if isinstance(state, dict):
                         sections = ", ".join(state)
                         changes.append(f"{stage}: {path} ({sections}) modified")
-                    elif state not in MISSING:
+                    elif path in committed and state not in MISSING:
                         changes.append(f"{stage}: {path} {state}")
     return changes
+
+
+def other_snapshot(lock: dict, snapshot_md5: str) -> list[str]:
+    """Say if the results were made from another data snapshot than the committed one.
+
+    `dvc status` can't tell where the data itself is missing, as in CI.
+
+    Args:
+        lock: dvc.lock, parsed.
+        snapshot_md5: The committed snapshot's hash, from its DVC pointer file.
+    """
+    return [
+        f"{stage}: {RAW} is another snapshot"
+        for stage, recorded in lock["stages"].items()
+        for dep in recorded.get("deps", [])
+        if dep["path"] == str(RAW) and dep["md5"] != snapshot_md5
+    ]
 
 
 def model_changes(changed_files: list[str]) -> list[str]:
@@ -183,7 +205,16 @@ def run(base: str, accepted_reason: str | None) -> None:
     results = checks(
         candidate=json.loads(SUMMARY.read_text()),
         reference=json.loads(_run("git", "show", f"{base}:./{SUMMARY}")),
-        stale_changes=stale(json.loads(_run("dvc", "status", "--json") or "{}")),
+        stale_changes=[
+            *stale(
+                json.loads(_run("dvc", "status", "--json") or "{}"),
+                committed=set(_run("git", "ls-files").splitlines()),
+            ),
+            *other_snapshot(
+                yaml.safe_load(Path("dvc.lock").read_text()),
+                _snapshot_md5(SNAPSHOT.read_text()),
+            ),
+        ],
         data_changed=(
             _snapshot_md5(_run("git", "show", f"{base}:./{SNAPSHOT}"))
             != _snapshot_md5(SNAPSHOT.read_text())
