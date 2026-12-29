@@ -12,8 +12,10 @@ on:
 permissions:
   contents: read
 
+# A new push to the same PR cancels the run still checking the old one. On main every
+# commit has its own group: two quick merges are both checked to the end
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -21,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # nothing here pushes to git
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
 
       # Skipped here: project Ruff hooks (their own workflow), the branch rule (a
@@ -38,6 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Same gitleaks version as the pre-commit hook; --redact keeps secrets out of logs
       - name: Scan git history for secrets
