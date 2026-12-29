@@ -3,7 +3,8 @@
 Every push to main runs `hdb-resale release` (.github/workflows/hdb-resale-release.yml).
 A release is made when a merge changes what ships with the model, according to the
 fingerprints in dvc.lock: the model, the table of places, the price range. Changes that
-don't touch them (docs, tests) make no release (ADR-0011).
+don't touch them (docs, tests) make no release (ADR-0011), unless one is asked for by
+hand to ship new code with the same model.
 
 Its name is `hdb-resale_YY.MM.N`: YY.MM is the latest month the model learned from, N
 counts the releases made from it. Its notes are written from the committed metrics, and
@@ -211,6 +212,7 @@ def notes(
     windows: pd.DataFrame,
     train_months: int,
     changes_section: str = "",
+    model_changed: bool = True,
 ) -> str:
     """The release notes, in Markdown: what the model is, how good, the files, notices.
 
@@ -223,6 +225,7 @@ def notes(
         windows: metrics/windows.csv, for the test period's months.
         train_months: How many months the model learns from (params.yaml).
         changes_section: `what_changed()`, placed first (empty for the first release).
+        model_changed: False for a release made by hand to ship new code only.
     """
     latest = pd.Period(price_range["latest_month"], freq="M")
     first = latest - (train_months - 1)
@@ -240,7 +243,12 @@ def notes(
         if previous
         else "First automatic release."
     )
-    return f"""Published automatically: this commit changed the model that ships (ADR-0011). {changes}
+    reason = (
+        "Published automatically: this commit changed the model that ships (ADR-0011)."
+        if model_changed
+        else "Started by hand to ship new code: the model is the same (ADR-0011)."
+    )
+    return f"""{reason} {changes}
 
 {changes_section}## This release
 
@@ -273,20 +281,29 @@ Contains information from {DATASET} accessed on {accessed} from data.gov.sg (Hou
 """
 
 
-def run(base: str, notes_path: Path, params_path: Path = Path("params.yaml")) -> None:
+def run(
+    base: str,
+    notes_path: Path,
+    params_path: Path = Path("params.yaml"),
+    *,
+    always: bool = False,
+) -> None:
     """Print the release to make for HEAD, if any, and write its notes.
 
-    Prints nothing when the shipped files' fingerprints are those of `base`.
+    Prints nothing when the shipped files' fingerprints are those of `base`, unless
+    `always`.
     Otherwise prints the release's name, and writes its notes to `notes_path`.
 
     Args:
         base: The commit to compare with, e.g. the one before the push.
         notes_path: Where to write the release notes.
         params_path: The settings file, for how many months the model learns from.
+        always: Make a release even if the model didn't change, to ship new code.
     """
     current = shipped(yaml.safe_load(Path("dvc.lock").read_text()))
     before = shipped(yaml.safe_load(_git("show", f"{base}:./dvc.lock")))
-    if current == before:
+    model_changed = current != before
+    if not model_changed and not always:
         return
 
     tags = _git("tag", "--list", f"{PREFIX}*").split()
@@ -305,6 +322,7 @@ def run(base: str, notes_path: Path, params_path: Path = Path("params.yaml")) ->
             pd.read_csv(WINDOWS),
             load_params(params_path)["model"]["train_months"],
             _changes_since(previous, summary, price_range) if previous else "",
+            model_changed,
         )
     )
     print(tag)

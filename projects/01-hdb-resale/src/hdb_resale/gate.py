@@ -1,7 +1,8 @@
 """The model-quality gate: may this change reach main? (project ADR-0008).
 
-CI doesn't rerun the pipeline: it trusts the metrics committed with the change, once
-DVC confirms they are fresh (dvc.lock matches the code, params and metrics). It then
+It reads the metrics committed with the change, once DVC confirms they are fresh
+(dvc.lock matches the code, params and metrics). That CI made them, not a laptop, is
+checked apart, by the seal on dvc.lock (ADR-0015). It then
 compares them with main's:
 
     fresh               dvc.lock matches the code, params and metrics committed
@@ -101,7 +102,7 @@ def checks(
             not stale_changes,
             "dvc.lock matches"
             if not stale_changes
-            else "stale, run `dvc repro` and commit dvc.lock: "
+            else "stale, start the hdb-resale-results workflow on this PR: "
             + "; ".join(stale_changes),
         )
     ]
