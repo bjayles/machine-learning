@@ -1,0 +1,14 @@
+# Who is asked to review what: GitHub requests it when a PR touches these files. The last
+# matching line wins. Only sensitive files are listed: a line for everything would ask
+# for a review of each monthly refresh, which merges by itself in a normal month.
+# Requested, not required: see CONTRIBUTING.md.
+
+# What decides who can do what, and what may ship
+/.github/                                @bjayles
+/infra/                                  @bjayles
+/projects/01-hdb-resale/infra/           @bjayles
+
+# How the model is built and judged
+/projects/01-hdb-resale/src/             @bjayles
+/projects/01-hdb-resale/dvc.yaml         @bjayles
+/projects/01-hdb-resale/params.yaml      @bjayles

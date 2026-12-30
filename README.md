@@ -91,11 +91,13 @@ learning/                       self-contained ML exercises, one module per dire
   01-regression-housing/        regression: California housing prices — Random Forest, -66% MAE vs. naive baseline
   02-classification-ecommerce/  classification + SQL: Olist repeat purchases (in progress)
 projects/                       polished, standalone builds (see `projects/` logic above)
-  01-hdb-resale/                Resale Flat Check: price estimates for Singapore HDB resale flats, end-to-end MLOps (steps 0–6 done: live demo on AWS)
+  01-hdb-resale/                Resale Flat Check: price estimates for Singapore HDB resale flats, end-to-end MLOps (steps 0–7 done: live demo on AWS, retrained monthly)
 docs/adr/                       repo-wide decisions
 ```
 
 ## Setup
+
+To take part, read [CONTRIBUTING](CONTRIBUTING.md). To run the notebooks:
 
 This project uses [uv](https://docs.astral.sh/uv/) for dependency management
 and targets Python 3.12.

@@ -47,12 +47,15 @@ here, so it checks a change before it's applied.
    sso_region = ap-southeast-1
    sso_registration_scopes = sso:account:access
 
-   [profile hdb-resale]
+   [profile hdb-data-scientist]
    sso_session = bjayles
    sso_account_id = <the workloads account>
    sso_role_name = hdb-resale-data-scientist
    region = ap-southeast-1
    ```
+
+   For the infra group, the same with `[profile hdb-infra]` and `sso_role_name =
+   hdb-resale-infra`.
 
 **When they leave:** disable, then delete their user. All their access goes with it; a
 session already open ends within the hour.

@@ -4,8 +4,8 @@ The function URL answers only requests signed with this AWS account's credential
 a browser can't do. This small server, on your machine only, signs each request with
 your AWS session and forwards it:
 
-    aws sso login --profile bjayles-workloads-admin
-    AWS_PROFILE=bjayles-workloads-admin uv run python infra/open_demo.py
+    aws sso login --profile hdb-data-scientist
+    AWS_PROFILE=hdb-data-scientist uv run python infra/open_demo.py
 
 then open http://127.0.0.1:8001. Stop it with Ctrl+C.
 """
