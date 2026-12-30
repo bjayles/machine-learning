@@ -194,9 +194,15 @@ def what_changed(
 
 
 def release_note(body: str, title: str) -> str:
-    """A PR's plain-words "Release note:" line, or its title if it has none."""
-    found = re.search(r"^Release note:\s*(.+)$", body or "", flags=re.MULTILINE)
-    return found.group(1).strip() if found else title
+    """A PR's plain-words "Release note:" line, or its title if it has none.
+
+    The PR template starts with "Release note: none": left as is, or emptied, it counts
+    as no line.
+    """
+    # Spaces, not any blank: an empty line must not take the next line's text
+    found = re.search(r"^Release note:[ \t]*(.*)$", body or "", flags=re.MULTILINE)
+    note = found.group(1).strip() if found else ""
+    return title if note.lower().rstrip(".") in ("", "none") else note
 
 
 def _sales(count: int) -> str:

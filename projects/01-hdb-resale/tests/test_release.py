@@ -231,6 +231,8 @@ def test_what_changed_when_little_changed():
             "Wider ranges at street level.",
         ),
         ("No line here", "The PR title"),
+        ("Release note: none\n", "The PR title"),  # the template, left as is
+        ("Release note:\n\nTested by hand.", "The PR title"),  # emptied
         (None, "The PR title"),
     ],
 )
