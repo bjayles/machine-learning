@@ -100,7 +100,7 @@ stages:
     outs:
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 20de6a430acd1a62cc9d9f1ab003525b
+      md5: 6b9b57123681427ac19cba416f3b22d6
       size: 1083913
   evaluate:
     cmd: hdb-resale evaluate
@@ -111,7 +111,7 @@ stages:
       size: 597979
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 20de6a430acd1a62cc9d9f1ab003525b
+      md5: 6b9b57123681427ac19cba416f3b22d6
       size: 1083913
     - path: src/hdb_resale/evaluate.py
       hash: md5
@@ -132,8 +132,8 @@ stages:
       size: 875
     - path: metrics/windows.csv
       hash: md5
-      md5: 5122d7987ee26e9ec51f5095038d9f7a
-      size: 7112
+      md5: 094a1a0f2ae7501661c0203805d83a5e
+      size: 7107
   train:
     cmd: hdb-resale train
     deps:
@@ -189,8 +189,8 @@ stages:
       size: 875
     - path: metrics/windows.csv
       hash: md5
-      md5: 5122d7987ee26e9ec51f5095038d9f7a
-      size: 7112
+      md5: 094a1a0f2ae7501661c0203805d83a5e
+      size: 7107
     - path: models/model.pkl
       hash: md5
       md5: 98738af3b46a51f244b114531043fb0f
@@ -223,14 +223,14 @@ stages:
     outs:
     - path: metrics/mlflow_run.json
       hash: md5
-      md5: b7be748e0c8692104fe75bde0039ad6e
+      md5: 1f665a4cc3a26d57822dc0d28f35b354
       size: 58
   price-range:
     cmd: hdb-resale price-range
     deps:
     - path: data/predictions/model.parquet
       hash: md5
-      md5: 20de6a430acd1a62cc9d9f1ab003525b
+      md5: 6b9b57123681427ac19cba416f3b22d6
       size: 1083913
     - path: src/hdb_resale/price_range.py
       hash: md5
