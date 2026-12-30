@@ -20,11 +20,12 @@ Terraform describes the project's AWS resources, in the `bjayles-workloads` acco
 
 Terraform's record of what it created is in the project's S3 bucket.
 
-Run everything from this folder, signed in:
+Run everything from this folder, signed in with the `hdb-resale-infra` group (a change to
+`boundary.tf` needs an administrator):
 
 ```bash
-aws sso login --profile bjayles-workloads-admin
-export AWS_PROFILE=bjayles-workloads-admin
+aws sso login --profile hdb-infra
+export AWS_PROFILE=hdb-infra
 terraform init                      # once per clone
 terraform plan                      # what would change: read it
 terraform apply                     # the same plan, then asks for "yes"

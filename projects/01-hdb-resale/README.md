@@ -10,6 +10,9 @@ a package, one command rebuilds everything from the data snapshot, every run is
 logged to MLflow, and on every PR, CI runs the tests, builds the image and blocks
 any change that makes the model worse. Next, step 8: team readiness.
 
+**Joining the project?** Start with [CONTRIBUTING](CONTRIBUTING.md). **Something
+broke?** See the [runbook](RUNBOOK.md).
+
 **Accuracy:** when it was chosen, the model, a hedonic regression with
 block-level location, was within 3.1% of the resale price for half of the test
 sales, and within 8.7% for 9 in 10
@@ -155,7 +158,7 @@ one building block, when a problem calls for it.
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
 | 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), a price range per location level, yearly review, SageMaker AI serverless MLflow, AWS service quotas |
-| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege, repeatable training (solver tolerance), IAM Identity Center groups, permissions boundary; to come: CONTRIBUTING, PR template, CODEOWNERS, runbook |
+| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege, repeatable training (solver tolerance), IAM Identity Center groups, permissions boundary, CONTRIBUTING, PR template, CODEOWNERS, runbook |
 
 ### How the pieces fit together
 
@@ -230,6 +233,8 @@ The ideas behind steps 5 to 8, in plain words, and where this project uses them.
 | **Permissions boundary (the ceiling)** | The most a role can ever do, whatever its own rules say; it closes that way up | On every role of the project ([boundary.tf](infra/boundary.tf)) |
 | **Separation of duties** | Whoever does the work can't also approve or publish it | The job that runs a PR's code can't publish; the one that publishes never runs it |
 | **Solver tolerance** | Some models are solved by getting closer step by step; the tolerance says when to stop. Stop too early and two machines give slightly different answers | 1e-13 in `models.py`, then coefficients rounded to 6 decimals, so that every machine makes the same file |
+| **Runbook** | The emergency sheet: from what you see, to how bad it is, to the commands to run | [RUNBOOK.md](RUNBOOK.md) |
+| **Code owners** | Who is asked to review which files, automatically | [CODEOWNERS](../../.github/CODEOWNERS): access, workflows, and how the model is built |
 | **Cache poisoning** | Planting a bad file in a shared cache, for a more trusted job to pick up later | Workflows that publish don't use the shared cache |
 
 ### Decisions deferred, and when they're made
@@ -279,8 +284,8 @@ Run everything from this folder (`projects/01-hdb-resale/`).
 
 ```bash
 uv sync                                     # install the project, its tools, MLflow and DVC
-aws sso login --profile bjayles-workloads-admin
-uv run dvc remote modify --local storage profile bjayles-workloads-admin
+aws sso login --profile hdb-data-scientist
+uv run dvc remote modify --local storage profile hdb-data-scientist
 uv run dvc pull                             # fetch the snapshot and the trained model from S3
 ```
 
@@ -307,8 +312,8 @@ fingerprint of the file.
 ## Running the pipeline
 
 ```bash
-aws sso login --profile bjayles-workloads-admin
-export AWS_PROFILE=bjayles-workloads-admin  # the last stage logs to MLflow, on AWS
+aws sso login --profile hdb-data-scientist
+export AWS_PROFILE=hdb-data-scientist       # the last stage logs to MLflow, on AWS
 export MLFLOW_TRACKING_URI=$(aws sagemaker list-mlflow-apps --query 'Summaries[?Name==`hdb-resale`].Arn' --output text)
 uv run dvc repro                            # rerun what changed since the last run: a draft
 uv run dvc metrics show                     # the latest scores

@@ -4,6 +4,8 @@ How changes reach `main`, and which credentials to use.
 
 ## Branches and PRs
 
+People follow `CONTRIBUTING.md` (root, then the project's); this file adds what an agent needs. Keep both, and a project's `RUNBOOK.md`, true when a workflow changes.
+
 Every change lives on its own branch and reaches `main` through a PR that Bertrand reviews and merges himself. Commit in small, self-contained steps on that branch; the `no-commit-to-branch` hook refuses commits made on `main`.
 
 A PR that changes a project's pipeline code (the `src/` files its `dvc.yaml` stages depend on), `params.yaml`, `dvc.yaml` or its `uv.lock` ends its description with one plain-words line: `Release note: <what changes for someone using the estimates>`. The next release's notes list it under Method; without it, they fall back to the PR title. Write it for a reader who doesn't read code: the change and its effect, no file or function names.
@@ -42,7 +44,9 @@ Each project is independent (repo ADR-0001): run its commands from its folder (`
 
 Sign in with `aws sso login --profile <profile>`; credentials are short-lived and no long-lived access keys exist (repo ADR-0002).
 
-- `bjayles-workloads-admin`: project work (S3 data, DVC, anything a project runs). The default choice.
+- `hdb-data-scientist`: daily work on HDB (data, DVC, MLflow, the demo). The default choice there.
+- `hdb-infra`: HDB's Terraform and logs.
+- `bjayles-workloads-admin`: only what neither can do (e.g. HDB's `boundary.tf`, adding a data source).
 - `bjayles-admin`: management account, for account administration only (Organizations, IAM Identity Center, billing). `infra/access/` (the team's groups and rights, repo ADR-0003) is applied with it, by Bertrand only.
 
 Every new role of a project carries its permissions boundary (HDB: `infra/boundary.tf`). When a group's rights change, run `infra/access/check_rights.py` and read it before applying.
