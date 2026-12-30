@@ -12,7 +12,8 @@ and the [README](README.md) for what the project does. Run everything from this 
 | The `hdb-resale-data-scientist` group on AWS | The data, MLflow, the demo | An account ([how it's added](../../infra/access/README.md#adding-a-person)) |
 
 Without AWS, you can still run everything but MLflow: download the data yourself with
-`uv run hdb-resale ingest`, then `uv run dvc repro evaluate price-range places train`.
+`uv run hdb-resale ingest`, then `uv run dvc repro evaluate price-range places train`. The
+data may be newer than the project's, so scores can differ a little.
 
 ## 2. Set up, once
 
@@ -46,7 +47,7 @@ lines](README.md#running-the-pipeline)).
 **Your results are drafts.** Drop them before committing:
 
 ```bash
-git restore dvc.lock metrics
+git restore dvc.lock metrics data/raw
 ```
 
 ## 4. Make it official

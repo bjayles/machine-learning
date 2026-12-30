@@ -1,6 +1,6 @@
 # Resale Flat Check: price estimates for HDB resale flats
 
-**Status:** step 7 (monitoring + monthly retraining) done: every month, a
+**Status:** all eight steps are done. Every month, a
 scheduled job retrains the model on the new sales and checks how the deployed one
 did on them; a release then publishes itself when the model changes. A demo page
 and its API return an estimate, a price range and a verdict. Each GitHub release
@@ -8,7 +8,8 @@ deploys them to AWS Lambda, with restricted access; they also run on your own
 machine ([how](#running-the-demo-and-its-api)). Behind them, the code installs as
 a package, one command rebuilds everything from the data snapshot, every run is
 logged to MLflow, and on every PR, CI runs the tests, builds the image and blocks
-any change that makes the model worse. Next, step 8: team readiness.
+any change that makes the model worse. The model that ships is always made by CI, never
+on a laptop, and each person or job only has the access it needs.
 
 **Joining the project?** Start with [CONTRIBUTING](CONTRIBUTING.md). **Something
 broke?** See the [runbook](RUNBOOK.md).
@@ -158,7 +159,7 @@ one building block, when a problem calls for it.
 | 5 | CI with a model-quality gate | No change merges if a test fails or the model stops being good enough | GitHub Actions, branch protection, quality gate, gitleaks |
 | 6 | FastAPI + live demo | A buyer gets an estimate without running any code | FastAPI, Pydantic, Docker, GitHub Releases, AWS Lambda, Terraform, OIDC, Dependabot, CodeQL |
 | 7 | Monitoring + monthly retraining | The market moves: detect when the model drifts, and retrain on new months | Scheduled workflow, GitHub App (bot), auto-merge, normal-month check, automatic releases, quarterly upkeep, monitoring record and figures (matplotlib), a price range per location level, yearly review, SageMaker AI serverless MLflow, AWS service quotas |
-| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege, repeatable training (solver tolerance), IAM Identity Center groups, permissions boundary, CONTRIBUTING, PR template, CODEOWNERS, runbook |
+| 8 | Team readiness | Colleagues can set up, contribute and operate it, with only the access they need | Provenance, signed attestations, separation of duties, least privilege, repeatable training (solver tolerance), IAM Identity Center groups, permissions boundary, CONTRIBUTING, PR template, CODEOWNERS, runbook, failure alerts |
 
 ### How the pieces fit together
 
@@ -182,6 +183,7 @@ flowchart LR
     make["<b>Make results</b><br/>CI runs a PR's pipeline, on request · step 8"]
     seal{{"<b>Seal</b> on dvc.lock<br/>signed by GitHub: made in CI · step 8"}}
     job["<b>Monthly refresh</b><br/>scheduled: retrain, PR, merges if normal · step 7"]
+    alert["<b>Alert</b><br/>a failed job opens an issue · step 8"]
     mon["<b>Monitoring</b><br/>deployed model vs new sales, figures · step 7"]
 
     src -- "ingest" --> snap --> pipe
@@ -198,6 +200,7 @@ flowchart LR
     make & job -- "sign" --> seal
     seal -- "checked by" --> ci & release
     job -- "scores the deployed model" --> mon
+    job & release & image -- "if it fails" --> alert
 
     classDef todo stroke-dasharray: 5 5
     class buyer todo
@@ -234,8 +237,23 @@ The ideas behind steps 5 to 8, in plain words, and where this project uses them.
 | **Separation of duties** | Whoever does the work can't also approve or publish it | The job that runs a PR's code can't publish; the one that publishes never runs it |
 | **Solver tolerance** | Some models are solved by getting closer step by step; the tolerance says when to stop. Stop too early and two machines give slightly different answers | 1e-13 in `models.py`, then coefficients rounded to 6 decimals, so that every machine makes the same file |
 | **Runbook** | The emergency sheet: from what you see, to how bad it is, to the commands to run | [RUNBOOK.md](RUNBOOK.md) |
+| **Alert** | Telling a person who can act that something failed. An automatic job that fails in silence can go unnoticed for weeks | A failed job opens an issue ([workflow](../../.github/workflows/hdb-resale-alert.yml)) |
 | **Code owners** | Who is asked to review which files, automatically | [CODEOWNERS](../../.github/CODEOWNERS): access, workflows, and how the model is built |
 | **Cache poisoning** | Planting a bad file in a shared cache, for a more trusted job to pick up later | Workflows that publish don't use the shared cache |
+
+### What would change in a company
+
+This is a personal project with one maintainer, so some team settings are left out on
+purpose. With a second person:
+
+| | Here | In a company |
+|---|---|---|
+| **Ownership** | A personal account, with one administrator | A GitHub organisation owns the repo and the bot, with at least two administrators, on AWS too |
+| **Approvals** | Automatic checks only: GitHub doesn't let authors approve their own PRs | A code owner approves changes to sensitive files, with at least two owners for each; a normal monthly refresh still merges by itself |
+| **Alerts** | A failed automatic job opens an issue assigned to me | Alerts go to a channel the team shares, someone is on duty, and an alarm watches the demo itself |
+
+Moving the repo takes some preparation: the AWS roles and the seal check only accept this
+repo under its current name.
 
 ### Decisions deferred, and when they're made
 
