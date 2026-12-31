@@ -11,9 +11,14 @@ for you) and the [GitHub CLI](https://cli.github.com), signed in with `gh auth l
 ```bash
 gh repo clone bjayles/machine-learning && cd machine-learning
 uv sync                      # for the notebooks in learning/
+git config user.name "<your name>"
+git config user.email "<your GitHub noreply address>"   # commits are public
 uv tool install pre-commit
 pre-commit install           # checks each commit: format, secrets, large files
 ```
+
+The noreply address is in GitHub's [email settings](https://github.com/settings/emails); it
+keeps your real one private.
 
 Each project has its own environment and guide.
 

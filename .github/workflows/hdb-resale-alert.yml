@@ -1,0 +1,63 @@
+# Opens an issue when an automatic job of the HDB project fails, assigned to the repo's
+# owner, who gets an email. GitHub only emails whoever started a job, and the bot starts
+# most of these: without this, their failures would reach nobody. A job that fails again
+# adds a comment to its open issue. Doesn't see a job that never started (runbook, 3).
+name: hdb-resale-alert
+
+on:
+  # Always runs main's version of this file, whatever failed. Safe here: it has no code
+  # to fetch or run, and uses none of the text a PR's author can choose
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
+    workflows:
+      - hdb-resale-retrain
+      - hdb-resale-upkeep
+      - hdb-resale-release
+      - hdb-resale-deploy
+      - hdb-resale  # CI, for the monthly refresh's PR only: it merges with nobody watching
+    types: [completed]
+
+permissions: {}
+
+# One at a time, so two failures can't open the same issue twice
+concurrency:
+  group: hdb-resale-alert-${{ github.event.workflow_run.name }}
+
+jobs:
+  alert:
+    # CI: only a failure on this repo's own refresh branches. The others: anything but a
+    # success or a job with nothing to do, so a cancelled or timed-out one counts too
+    if: >-
+      github.event.workflow_run.name == 'hdb-resale'
+      && github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && startsWith(github.event.workflow_run.head_branch, 'monthly-refresh-')
+      || github.event.workflow_run.name != 'hdb-resale'
+      && !contains(fromJSON('["success", "skipped", "neutral"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or add to the one already open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NAME: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          title="Failed job: $NAME"
+          runbook="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/projects/01-hdb-resale/RUNBOOK.md"
+          {
+            echo "\`$NAME\` ended with \`$CONCLUSION\`: $URL"
+            echo
+            echo "What to do: [runbook]($runbook)."
+            echo "Close this issue once it's fixed, with a word on the cause."
+          } > body.md
+          open=$(gh issue list --state open --limit 200 --json number,title \
+            | jq --raw-output --arg title "$title" 'map(select(.title == $title))[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file body.md
+          else
+            gh issue create --title "$title" --assignee "$GITHUB_REPOSITORY_OWNER" --body-file body.md
+          fi

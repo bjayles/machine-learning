@@ -5,7 +5,8 @@ itself: **the demo keeps running on its last release**, whatever happens to a jo
 
 | What you see | Go to |
 |---|---|
-| An email, or a red X: `hdb-resale-retrain` failed | [1](#1-the-monthly-refresh-failed) |
+| An issue "Failed job: ..." | The line below for that job (`hdb-resale` alone: [2](#2-the-month-isnt-normal)) |
+| `hdb-resale-retrain` failed | [1](#1-the-monthly-refresh-failed) |
 | A PR labelled `needs-human` | [2](#2-the-month-isnt-normal) |
 | No refresh came after the 15th | [3](#3-no-refresh-came) |
 | `hdb-resale-release` failed, or a merge made no release | [4](#4-the-release-failed) |
@@ -14,6 +15,7 @@ itself: **the demo keeps running on its last release**, whatever happens to a jo
 | The demo doesn't answer | [7](#7-the-demo-doesnt-answer) |
 | `hdb-resale-results` failed on a PR | [8](#8-make-results-failed) |
 | A PR from Dependabot or the upkeep | [9](#9-a-pr-that-updates-libraries) |
+| Every job stays `queued` | [10](#10-every-job-stays-queued) |
 
 **You need** write access on GitHub and the GitHub CLI. Entry 7 also needs the
 `hdb-resale-infra` group on AWS.
@@ -62,6 +64,8 @@ The PR's description says which rule failed ([the rules](docs/adr/0013-monthly-r
 | Nothing lost | HDB removed past sales. A few are corrections; many are a problem |
 | Error, coverage | One bad month, or a trend? Look at [monitoring/](monitoring/README.md), first by group in `segments.csv` |
 
+- **No label, but its checks fail:** read why. If the gate refused the model, decide as
+  below; otherwise `gh run rerun <number> --failed`.
 - **It has an explanation, and the model still does its job:** say why in a comment, then
   `gh pr merge <number> --merge`. It releases and deploys by itself.
 - **The data looks wrong:** `gh pr close <number> --delete-branch`. Next month starts from
@@ -148,6 +152,8 @@ aws logs tail /aws/lambda/hdb-resale-demo --since 1h    # what the server says
 
 **How bad:** it blocks that PR only.
 
+- **The log is empty and a job is missing:** the workflow file itself is wrong. The run's
+  page says why.
 - **In `run`:** the PR's code fails. Reproduce it with `uv run dvc repro`.
 - **In `publish`, "Commit the results":** someone pushed meanwhile, so the results are
   those of older code. Start it again.
@@ -163,6 +169,17 @@ aws logs tail /aws/lambda/hdb-resale-demo --since 1h    # what the server says
 - **From Dependabot, touching `projects/01-hdb-resale/uv.lock`:** start "make results" on it
   first (`gh workflow run hdb-resale-results.yml -f pr=<number>`), then the same check.
 - **From Dependabot, anything else:** merge once the checks pass.
+
+## 10. Every job stays queued
+
+**How bad:** nothing is broken or lost, but nothing can merge, release or deploy meanwhile.
+A few minutes in the queue is normal.
+
+1. Look at [GitHub's status page](https://www.githubstatus.com), at "Actions". An incident
+   there, even a slow-down: wait. Starting the jobs again doesn't help, they join the same
+   queue. GitHub cancels a job after 24 hours in the queue: start it again then.
+2. No incident: open the run's page and look for a message, then ask the administrator to
+   check **Settings → Billing** on GitHub (a payment or usage limit also stops jobs).
 
 ## After an incident
 
