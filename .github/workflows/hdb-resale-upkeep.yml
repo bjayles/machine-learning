@@ -98,7 +98,12 @@ jobs:
           uv run dvc pull data/raw/resale.csv
           uv run dvc repro --force
           uv run dvc push
-          uv run dvc metrics diff HEAD --md --precision 4 > metrics.md
+          # With no score moved, DVC still prints an empty table: leave the file empty then
+          if [ "$(uv run dvc metrics diff HEAD --json)" = "{}" ]; then
+            : > metrics.md
+          else
+            uv run dvc metrics diff HEAD --md --precision 4 > metrics.md
+          fi
 
       # GitHub signs that this run made dvc.lock: CI refuses the PR otherwise (ADR-0015)
       - name: Seal dvc.lock
@@ -128,11 +133,12 @@ jobs:
           {
             echo "The quarterly upkeep: every Python library updated to its latest allowed"
             echo "version, and the whole pipeline rerun on the same data. **Review before"
-            echo "merging:** check that the scores barely moved. Merging releases the model."
+            echo "merging:** check that the scores barely moved. Merging makes a release only if"
+            echo "the model, the table of places or the price range changed."
             echo
             echo "## Results that moved"
             echo
-            if [ -s metrics.md ]; then cat metrics.md; else echo "None: the results are identical."; fi
+            if [ -s metrics.md ]; then cat metrics.md; else echo "None: the scores are identical."; fi
             echo
             echo "<details><summary>${COUNT} libraries updated</summary>"
             echo

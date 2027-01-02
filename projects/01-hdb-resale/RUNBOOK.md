@@ -165,7 +165,8 @@ aws logs tail /aws/lambda/hdb-resale-demo --since 1h    # what the server says
 **How bad:** routine, but a new library version can change the model, and DVC can't see it.
 
 - **From the upkeep:** CI already reran everything. Check in its description that the
-  scores barely moved, then merge: it releases the model.
+  scores barely moved, then merge. It makes a release only if the model, the table of places
+  or the price range changed; otherwise the demo gets the new libraries at the next release.
 - **From Dependabot, touching `projects/01-hdb-resale/uv.lock`:** start "make results" on it
   first (`gh workflow run hdb-resale-results.yml -f pr=<number>`), then the same check.
 - **From Dependabot, anything else:** merge once the checks pass.
